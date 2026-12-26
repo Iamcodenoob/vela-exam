@@ -1,5 +1,5 @@
-import {open,scan,detect,keys,paint} from './pdf.js'
-import {isBank,prepare,available,sections,sources,paperFor,coverage,drawRandom} from './bank.js'
+import {open,scan,detect,keys,paint} from './pdf.js?v=7940945'
+import {isBank,prepare,available,sections,sources,paperFor,coverage,drawRandom} from './bank.js?v=7940945'
 const $=s=>document.querySelector(s), main=$('main'), modal=$('dialog')
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const letters='ABCDEFGHI', range=n=>Array.from({length:n},(_,i)=>i)
@@ -52,14 +52,14 @@ function meter(f,g){
 }
 function coveragePanel(){
  const f=bank()
- return f?`<article><div class="row"><h2>Question bank progress</h2>${btn('Reset progress','resetBank','link')}</div><div class="groups tracking">${Object.entries(sections).map(([g,title])=>'<div><b>'+title+'</b>'+meter(f,g)+'</div>').join('')}</div><small>Only answered questions count. Each paper starts a new round when complete.</small></article>`:''
+ return f?`<article><div class="row"><h2>Question bank progress</h2>${btn('Reset progress','resetBank','reset-button')}</div><div class="groups tracking">${Object.entries(sections).map(([g,title])=>'<div><b>'+title+'</b>'+meter(f,g)+'</div>').join('')}</div><small>Only answered questions count. Each paper starts a new round when complete.</small></article>`:''
 }
 function bankPanel(f,s,i){
  const groups=dual?[i?'P2':'P1']:Object.keys(sections)
  return `<div class="bank"><div class="row"><b>October 2026 question bank</b>${btn('Notes · '+f.qs.filter(q=>q.issue).length,'notes '+f.id,'link')}</div>
  <div class="groups">${groups.map(g=>btn(sections[g]+meter(f,g),'group '+i+' '+g,s.group===g?'picked':'')).join('')}</div>
  <small>Only submitted answers count. Skipped questions stay in the pool.</small>
- <div class="row">${btn('Open notebook','notebook','link')}${btn('Reset progress','resetBank','link')}</div></div>`
+ <div class="row">${btn('Open notebook','notebook','link')}${btn('Reset progress','resetBank','reset-button')}</div></div>`
 }
 function notes(id){
  const f=get(id),excluded=f.qs.filter(q=>q.issue)
