@@ -34,6 +34,6 @@ Random papers use unseen questions first. Each section tracks its own round usin
 
 Use A–H to answer, arrow keys to navigate, Alt+F to flag and V for the navigator. Click an answer again to clear it or right-click an option to strike it through. Aligned vertical choices can be selected on the page. Other layouts use a letter row. Full page restores margins and the letter row.
 
-The exam clock continues while the tab is hidden or closed. Per-question totals accumulate across visits while the question is visible, excluding the navigator, confirmation screen and break. Reload the same address to resume. Use one tab at a time.
+Choose Pause in the exam toolbar to hide the question and freeze both timers. Use Resume exam to continue. Pausing survives a reload. Without pausing, the exam clock continues while the tab is hidden or closed. Per-question totals accumulate across visits while the question is visible, excluding the navigator, confirmation screen and break. Reload the same address to resume. Use one tab at a time.
 
 Library files and results use IndexedDB. Active sessions use localStorage. These are specific to the browser profile and site address. Clearing site data removes them. The sample session is excluded from history.

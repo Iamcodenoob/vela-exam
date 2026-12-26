@@ -250,12 +250,13 @@ async function start(demo=false){
 const paper=()=>run.papers[run.p],question=()=>paper().qs[run.i]
 function save(){localStorage.velaRun=JSON.stringify(run)}
 function charge(now){
+ if(run.pausedAt)return
  let q=question()
  if(!run.nav&&!document.hidden)q.ms=(q.ms||0)+Math.max(0,now-run.last)
  run.last=now
 }
 function tick(){
- if(!run)return
+ if(!run||run.pausedAt)return
  const now=Date.now()
  if(run.rest){
  if(now>=run.rest)return second(run.rest)
@@ -283,12 +284,32 @@ function rest(){
 function second(now=Date.now()){
  run.p++;run.i=0;run.start=now;run.last=Date.now();delete run.rest;save();exam()
 }
+function pause(){
+ const now=Date.now(),limit=paper().limit
+ if(limit&&now>=run.start+limit)return finish(run.start+limit)
+ charge(now);run.pausedAt=now;save();pausedScreen()
+}
+function pausedScreen(){
+ view='paused';document.body.className=''
+ const elapsed=run.pausedAt-run.start,p=paper()
+ main.innerHTML=`<section class="pause"><article><h2>Exam paused</h2>
+ <p>Paper ${run.p+1} · Question ${run.i+1} of ${p.qs.length}</p>
+ <h1>${time(p.limit?p.limit-elapsed+999:elapsed)}</h1>
+ <p>${p.limit?'Time remaining':'Time elapsed'} · Both timers are paused</p>
+ ${btn(icon('play')+'Resume exam','resume','primary')}</article></section>`
+}
+function resume(){
+ const now=Date.now()
+ run.start+=now-run.pausedAt;run.last=now;delete run.pausedAt
+ save();exam()
+}
 function exam(){
+ if(run.pausedAt)return pausedScreen()
  view='exam';document.body.className='exam '+scheme
  const p=paper(),q=question(),last=run.i===p.qs.length-1
  main.innerHTML=`<div class="blue"><span>Test of Mathematics for University Admission${run.papers.length>1?' · Paper '+(run.p+1):''}</span>
  <div>${icon('clock')}<span id="clock"></span><br>${icon('stack')} ${run.i+1} of ${p.qs.length}</div></div>
- <div class="toolbar">${btn('−','minus')}${btn('Zoom','reset')}${btn('+','plus')}${p.src?btn(full?'Trim margins':'Full page','full'):''}${btn(icon('expand'),'screen')}
+ <div class="toolbar">${btn('Ⅱ Pause','pause')}${btn('−','minus')}${btn('Zoom','reset')}${btn('+','plus')}${p.src?btn(full?'Trim margins':'Full page','full'):''}${btn(icon('expand'),'screen')}
  <div class="grow"></div><button data-act="flag" id="flag" aria-pressed="${!!q.flag}">${icon('flag')} <u>F</u>lag for Review</button>
  <select aria-label="Color Scheme" id="color">${options([['','Color Scheme'],['cream','Cream'],['night','White on black']],scheme)}</select></div>
  <div class="work"><div id="page"></div><div id="choices"></div></div>
@@ -432,6 +453,7 @@ function notebook(){
  draw({src:f.id},q,$('#promptPage'))
 }
 const actions={
+ pause,resume,
  notebook,note:id=>{currentNote=id;notebook()},
  written:()=>{
  if(written.has(currentNote))written.delete(currentNote)
