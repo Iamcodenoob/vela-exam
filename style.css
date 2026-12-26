@@ -32,3 +32,10 @@ nav .theme{height:auto;border:1px solid var(--line);border-radius:9px;padding:8p
 .tracking progress{margin-left:0}
 .rollover{font-size:14px;color:var(--green)}
 @media(max-width:520px){.tracking{display:block}.tracking>div{padding:6px 0}.tracking progress{width:100%}}
+.notebook{max-width:900px;margin:0 auto 32px}
+.note-controls{border-top:1px solid var(--line);padding:16px 0;margin-top:18px}
+.sheet{background:white;border-radius:10px;margin:18px 0;padding:16px;overflow:auto;min-height:90px}
+.sheet canvas{max-width:100%;display:block}
+@media(max-width:1070px){nav small{display:none}nav strong{margin-right:auto}nav{gap:4px}}
+@media(max-width:820px){nav .icon{display:none}nav button{padding-inline:5px;font-size:13px}}
+@media(max-width:660px){nav{justify-content:space-between}nav button{font-size:12px;padding-inline:1px}.notebook .row button{padding-inline:6px}.notebook h2{font-size:16px}.sheet{padding:6px}}

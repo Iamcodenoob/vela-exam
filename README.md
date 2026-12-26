@@ -14,13 +14,13 @@ For local use, run `python -m http.server 8765 --bind 127.0.0.1` from this folde
 
 ## October 2026 question bank
 
-Import your own 1,130-page typeset PDF once. Vela recognises a saved copy on the next visit. The default is 20 random questions from Paper 1 in 75 minutes. Single sessions can also use Paper 2 or Additional practice. Two-paper sessions use the two main sections in order.
+Import your own 1,130-page typeset PDF once. Vela recognises a saved copy on the next visit. The default is 20 random questions from Paper 1 in 75 minutes. Single sessions can also use Paper 2. Two-paper sessions use the two main sections in order.
 
-The bank includes 249 eligible Paper 1 questions, 122 Paper 2 questions and 75 additional questions. Notes lists excluded entries by ID and reason. Question positions for custom selections refer to the filtered section. After submitting, select a question in the results table to see the correct choice and worked solution. Keep the PDF in your library to retain solution previews.
+Paper 1 has 288 questions, including 39 additional application questions. Paper 2 has 158, including 36 additional reasoning questions. Additional questions retain their original A-numbers. Notes lists excluded entries by ID and reason. Question positions for custom selections refer to the filtered section. After submitting, select a question in the results table to see the correct choice and worked solution. Keep the PDF in your library to retain solution previews.
 
-Dark mode applies to the dashboard only. The exam has its own colour settings.
+Notebook lets you work through the other 107 questions on paper without a timer. Reveal the supplied solution when ready. Notebook completion is saved separately. Some source questions are incomplete or have conflicting answers, so check the warning above each question. Dark mode applies to the dashboard only. The exam has its own colour settings.
 
-Random papers use unseen questions first. Each section tracks its own round using the submitted papers in this browser, including unanswered questions. If fewer questions remain than you requested, those appear first, followed by the start of another round. A question never appears twice in the same paper. Deleting a result recalculates progress from the remaining history. Original order, Shuffle all and Custom selection allow deliberate repeats.
+Random papers use unseen questions first. Each section tracks its own round using the submitted papers in this browser, counting only questions with a selected answer. Reset progress starts both paper counters over without removing results. If fewer questions remain than you requested, those appear first, followed by the start of another round. A question never appears twice in the same paper. Deleting a result recalculates progress from the remaining history. Original order, Shuffle all and Custom selection allow deliberate repeats.
 
 ## Other paper setup
 

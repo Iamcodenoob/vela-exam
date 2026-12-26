@@ -19,7 +19,7 @@ test('compact keys, inline answers and bank headings still work',()=>{
  assert.equal(detect(['P1-1. Example','Worked solutions','P1-1. Worked solution Answer: C'])[0].key,'C')
 })
 
-import {prepare,available} from './bank.js'
+import {prepare,available,paperFor} from './bank.js'
 test('bank sections stay separate and omit unsupported entries on older imports',()=>{
  const qs=Object.entries({P1:258,P2:124,A:171}).flatMap(([g,count])=>
  Array.from({length:count},(_,i)=>({id:g+'-'+(i+1),key:'A'})))
@@ -31,10 +31,10 @@ test('bank sections stay separate and omit unsupported entries on older imports'
  assert.equal(qs[240].key,'C')
  assert.equal(qs[258].solution,822)
  assert.equal(qs[552].solution,1116)
- for(const [g,n] of Object.entries({P1:249,P2:122,A:75})){
+ for(const [g,n] of Object.entries({P1:288,P2:158})){
  const pool=available(f,g)
  assert.equal(pool.length,n)
- assert(pool.every(q=>q.id.startsWith(g+'-')&&q.key&&!q.issue))
+ assert(pool.every(q=>paperFor(q.id)===g&&q.key&&!q.issue))
  }
  assert(qs[26].issue)
  assert(qs[182].issue)
@@ -43,7 +43,7 @@ test('bank sections stay separate and omit unsupported entries on older imports'
 import {coverage,drawRandom} from './bank.js'
 
 test('random papers exhaust each section across multiple rounds without duplicates',()=>{
- for(const size of [249,122,75,20,21]){
+ for(const size of [288,158,20,21]){
  const pool=Array.from({length:size},(_,i)=>({id:'P1-'+(i+1)}))
  const history=[],seen=new Set()
  for(let n=0;n<36;n++){
@@ -56,16 +56,25 @@ test('random papers exhaust each section across multiple rounds without duplicat
  assert(!seen.has(q.id))
  seen.add(q.id)
  }
- history.unshift({papers:[{qs}]})
+ history.unshift({papers:[{qs:qs.map(q=>({...q,a:'B'}))}]})
  }
  }
 })
 test('coverage respects previous mixed attempts, duplicate IDs, deletion and unrelated papers',()=>{
- const pool=['P1-1','P1-2','P1-3'].map(id=>({id}))
+ const pool=['P1-1','P1-2','P1-3'].map(id=>({id,a:'A'}))
  const history=[{papers:[{src:1,qs:[pool[0],pool[0],{id:'P2-1'}]},{src:2,qs:[pool[1]]}]}]
  const state=()=>coverage(pool,history,p=>p.src===1)
  assert.deepEqual([...state().seen],['P1-1'])
  assert.deepEqual(drawRandom(pool,3,state()).at(-1),pool[0])
  history.pop()
  assert.equal(state().seen.size,0)
+})
+
+test('blank submissions, cleared answers and pre-reset results do not count',()=>{
+ const pool=[{id:'P1-2'},{id:'A-1'},{id:'P1-3'}]
+ const history=[{date:100,papers:[{qs:[pool[0],{...pool[1],a:'C'},{...pool[2],a:''}]}]}]
+ assert.deepEqual([...coverage(pool,history,()=>true).seen],['A-1'])
+ assert.equal(coverage(pool,history,()=>true,101).seen.size,0)
+ assert.equal(paperFor('A-1'),'P1')
+ assert.equal(paperFor('A-125'),'P2')
 })

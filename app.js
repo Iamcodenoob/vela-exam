@@ -1,5 +1,5 @@
 import {open,scan,detect,keys,paint} from './pdf.js'
-import {isBank,prepare,available,sections,coverage,drawRandom} from './bank.js'
+import {isBank,prepare,available,sections,sources,paperFor,coverage,drawRandom} from './bank.js'
 const $=s=>document.querySelector(s), main=$('main'), modal=$('dialog')
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const letters='ABCDEFGHI', range=n=>Array.from({length:n},(_,i)=>i)
@@ -44,7 +44,7 @@ function progress(f,qs){
  return coverage(qs,history,p=>p.src===f.id||isBank(f)&&(
  isBank(source(p))||p.name===f.name||p.name?.startsWith('October 2026 · ')||
  /October.*2026.*Question.Bank/i.test(p.name)||p.qs.some(q=>q.solution&&q.options)
- ))
+ ),isBank(f)?Number(localStorage.velaReset||0):0)
 }
 function meter(f,g){
  const {seen,total,round}=progress(f,available(f,g))
@@ -52,18 +52,19 @@ function meter(f,g){
 }
 function coveragePanel(){
  const f=bank()
- return f?`<article><h2>Question bank progress</h2><div class="groups tracking">${Object.entries(sections).map(([g,title])=>'<div><b>'+title+'</b>'+meter(f,g)+'</div>').join('')}</div><small>Counts unique questions in submitted papers, including unanswered ones. Each section starts a new round after you finish it.</small></article>`:''
+ return f?`<article><div class="row"><h2>Question bank progress</h2>${btn('Reset progress','resetBank','link')}</div><div class="groups tracking">${Object.entries(sections).map(([g,title])=>'<div><b>'+title+'</b>'+meter(f,g)+'</div>').join('')}</div><small>Only answered questions count. Each paper starts a new round when complete.</small></article>`:''
 }
 function bankPanel(f,s,i){
  const groups=dual?[i?'P2':'P1']:Object.keys(sections)
  return `<div class="bank"><div class="row"><b>October 2026 question bank</b>${btn('Notes · '+f.qs.filter(q=>q.issue).length,'notes '+f.id,'link')}</div>
  <div class="groups">${groups.map(g=>btn(sections[g]+meter(f,g),'group '+i+' '+g,s.group===g?'picked':'')).join('')}</div>
- <small>Random papers use unseen questions first. Submitted questions count even if left blank.</small></div>`
+ <small>Only submitted answers count. Skipped questions stay in the pool.</small>
+ <div class="row">${btn('Open notebook','notebook','link')}${btn('Reset progress','resetBank','link')}</div></div>`
 }
 function notes(id){
  const f=get(id),excluded=f.qs.filter(q=>q.issue)
  show(`<div class="row"><h2>Bank notes</h2>${btn('Close','close')}</div><p>${f.qs.length-excluded.length} of ${f.qs.length} questions available. These ${excluded.length} entries are excluded from all sessions.</p>
- ${Object.entries(sections).map(([g,t])=>{
+ ${Object.entries(sources).map(([g,t])=>{
  const list=excluded.filter(q=>q.id.startsWith(g+'-'))
  return '<h3>'+t+' · '+list.length+' excluded</h3>'+[...new Set(list.map(q=>q.issue))].map(issue=>'<p><b>'+esc(issue)+'</b><br>'+list.filter(q=>q.issue===issue).map(q=>esc(q.id)).join(', ')+'</p>').join('')
  }).join('')}${btn('Close','close','primary')}`)
@@ -98,7 +99,7 @@ ${range(22).map(i=>`<path d="M0 ${108+i*2} C155 ${65+i*4} 236 ${190-i} 370 ${102
 function shell(tab,title,sub,body){
  view=tab;document.body.className=localStorage.velaTheme==='dark'?'dark':''
  main.innerHTML=`<header><nav><strong><svg viewBox="0 0 36 36" width="36"><path fill="#12816d" d="M1 5h10l8 18L28 1h7L21 34h-6z"/><path fill="#65bca6" d="M14 5h10l-5 12z"/></svg>Vela</strong>
- ${[['home','add','New session'],['library','stack','Library'],['stats','chart','Performance']].map(([k,i,t])=>btn(icon(i)+t,k,k===tab?'current':'')).join('')}
+ ${[['home','add','New session'],['library','stack','Library'],['notebook','paper','Notebook'],['stats','chart','Performance']].map(([k,i,t])=>btn(icon(i)+t,k,k===tab?'current':'')).join('')}
  <small>${icon('lock')} Stored locally</small>${btn(document.body.classList.contains('dark')?'☀ Light mode':'☾ Dark mode','theme','theme')}</nav></header>
  <section><div class="hero"><div><h1>${title}</h1><p>${sub}</p></div>${landscape}</div>${body}</section>`
 }
@@ -369,7 +370,7 @@ function stats(){
  let recent=history.slice(0,12).reverse(),graded=recent.filter(r=>all(r).some(q=>q.key))
  const attempts=history.flatMap(all).filter(q=>q.key)
  const bySection=Object.entries(sections).map(([g,title])=>{
- const qs=attempts.filter(q=>q.id.startsWith(g+'-'))
+ const qs=attempts.filter(q=>paperFor(q.id)===g)
  return qs.length?`<tr><td>${title}</td><td>${score(qs)}</td><td>${time(qs.reduce((sum,q)=>sum+(q.ms||0),0)/qs.length)}</td></tr>`:''
  }).join('')
  shell('stats','Performance','Your completed sessions, in this browser.',coveragePanel()+(history.length?`
@@ -405,7 +406,46 @@ async function erase(i,j){
  await data('history',next)
  history=next;review=null;close();stats()
 }
+const written=new Set(JSON.parse(localStorage.velaWritten||'[]'))
+let notebookGroup='All',currentNote=localStorage.velaNote
+function notebook(){
+ const f=bank()
+ if(!f)return shell('notebook','Notebook','Untimed practice on paper.',`<article><h2>Import the October 2026 bank</h2><p>Open questions without a single markable answer, then reveal the source solution.</p>${btn('Open library','library','primary')}</article>`)
+ const items=f.qs.filter(q=>q.issue&&(notebookGroup==='All'||q.id.startsWith(notebookGroup+'-')))
+ const q=items.find(q=>q.id===currentNote)||items.find(q=>!written.has(q.id))||items[0]
+ const index=items.indexOf(q)
+ currentNote=localStorage.velaNote=q.id
+ shell('notebook','Notebook','Solve on paper, then check the worked solution.',`
+ <article class="notebook">
+ <div class="row"><h2>${items.filter(x=>written.has(x.id)).length} / ${items.length} done</h2>
+ <select aria-label="Notebook section" id="noteGroup">${options(Object.entries({All:'All notebook questions',...sources}),notebookGroup)}</select></div>
+ <div class="row note-controls">
+ <button data-act="note ${items[index-1]?.id}" ${index?'':'disabled'}>Previous</button>
+ <select id="notePick" aria-label="Notebook question">${options(items.map(x=>[x.id,x.id+(written.has(x.id)?' ✓':'')]),q.id)}</select>
+ <button data-act="note ${items[index+1]?.id}" ${index===items.length-1?'disabled':''}>Next</button></div>
+ <small>${esc(q.issue)} This question is ungraded.</small>
+ <div id="promptPage" class="sheet"></div>
+ <div class="row">${btn(written.has(q.id)?'Mark unfinished':'Mark done','written','link')}${btn('Show solution','reveal','primary')}</div>
+ <div class="sheet" hidden id="answerPage"></div></article>`)
+ $('#noteGroup').onchange=e=>{notebookGroup=e.target.value;notebook()}
+ $('#notePick').onchange=e=>{currentNote=e.target.value;notebook()}
+ draw({src:f.id},q,$('#promptPage'))
+}
 const actions={
+ notebook,note:id=>{currentNote=id;notebook()},
+ written:()=>{
+ if(written.has(currentNote))written.delete(currentNote)
+ else written.add(currentNote)
+ localStorage.velaWritten=JSON.stringify([...written]);notebook()
+ },
+ reveal:()=>{
+ const box=$('#answerPage'),f=bank(),n=f.qs.find(q=>q.id===currentNote).solution
+ box.hidden=!box.hidden
+ $('[data-act="reveal"]').textContent=box.hidden?'Show solution':'Hide solution'
+ if(!box.hidden){draw({src:f.id},{p:n,end:n},box);box.scrollIntoView({block:'nearest'})}
+ },
+ resetBank:()=>show('<h2>Reset both progress counters?</h2><p>All bank questions will be available again. Your scores, notebook and PDFs will stay saved.</p>'+btn('Cancel','close')+btn('Reset progress','confirmReset','primary')),
+ confirmReset:()=>{localStorage.velaReset=Date.now();close();view==='stats'?stats():home()},
  askDelete,erase,
  home,library:shelf,stats,close,pages,key,savePages,saveKey,
  notes,theme:()=>{

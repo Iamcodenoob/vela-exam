@@ -5,7 +5,21 @@ const counts = {
   "P2": "08658488458888688848475855464558408888486865688858585856688865858556888865588588556888588585568888855584768885656688665888478",
   "A": "0580500040068500003000000500000000000004000050008885850455545506868565848845407600070476650900004000000000000000770000500048548848804764000000000040000000000076875555555055"
 }
-export const sections={P1:'Paper 1',P2:'Paper 2',A:'Additional practice'}
+export const sections={P1:'Paper 1',P2:'Paper 2'}
+export const sources={...sections,A:'Additional practice'}
+// Editorial classification of the October bank by primary task. Keep the
+// printed ID for solution lookup, historical results and no-repeat draws.
+const applications=new Set([1,4,11,12,44,48,49,51,53,56,57,58,60,61,63,65,68,69,74,75,
+ 79,83,86,87,88,91,112,113,130,132,146,158,162,163,164,165,168,170,171])
+const reasoning=new Set([2,8,13,18,25,39,50,52,55,59,64,66,67,70,71,72,73,76,96,
+ 118,122,123,124,125,126,127,128,129,133,134,135,159,160,161,166,167])
+export function paperFor(id){
+ const [group,n]=id.split('-')
+ if(group!=='A')return group
+ if(applications.has(+n))return 'P1'
+ if(reasoning.has(+n))return 'P2'
+ return null
+}
 const offset={P1:563,P2:821,A:945}
 // These solutions give a result or an ordinal instead of a single letter.
 // Match it to the corresponding printed choice in this edition.
@@ -36,19 +50,20 @@ export function prepare(f){
  }
 }
 export function available(f,g){
- return f.qs.filter(q=>!q.issue&&q.key&&q.id.startsWith(g+'-'))
+ return f.qs.filter(q=>!q.issue&&q.key&&paperFor(q.id)===g)
 }
 
 // Replay in submission order. Saved IDs survive re-imports and older mixed
 // sessions. Removing a result also removes its contribution to progress.
-export function coverage(pool,history,belongs){
+export function coverage(pool,history,belongs,since=0){
  const eligible=new Set(pool.map(q=>q.id)),seen=new Set()
  let round=1
  for(let i=history.length-1;i>=0;i--){
+ if(history[i].date<=since)continue
  for(const paper of history[i].papers){
  if(!belongs(paper))continue
- for(const {id} of paper.qs){
- if(!eligible.has(id))continue
+ for(const {id,a} of paper.qs){
+ if(!a||!eligible.has(id))continue
  if(seen.size===eligible.size){seen.clear();round++}
  seen.add(id)
  }
