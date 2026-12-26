@@ -40,3 +40,4 @@ nav .theme{height:auto;border:1px solid var(--line);border-radius:9px;padding:8p
 @media(max-width:820px){nav .icon{display:none}nav button{padding-inline:5px;font-size:13px}}
 @media(max-width:660px){nav{justify-content:space-between}nav button{font-size:12px;padding-inline:1px}.notebook .row button{padding-inline:6px}.notebook h2{font-size:16px}.sheet{padding:6px}}
 button.reset-button{font-size:14px;border:1px solid var(--green);color:var(--green);padding:8px 12px}
+.saved .entry{flex-wrap:wrap;gap:12px;overflow-wrap:anywhere}.saved .entry .primary{color:white;padding:12px 18px}.dark .saved .entry .primary{color:#10231f}.saved .entry>div{min-width:0}

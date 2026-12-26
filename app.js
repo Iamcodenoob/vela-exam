@@ -27,6 +27,7 @@ function data(id,v){
  })
 }
 let library=await data('library')||[],history=await data('history')||[],run=JSON.parse(localStorage.velaRun||'null')
+let pausedPapers=await data('pausedPapers')||[]
 let dual=false,timed=true,docs={},view='home',zoom=1,full=false,scheme='',review=null
 const slot=()=>({src:'',group:'All',mode:'Original order',count:20,minutes:75,custom:''})
 let slots=[slot(),slot()]
@@ -117,8 +118,19 @@ function setup(s,i){
  ${s.mode==='Custom selection'?`<label>Positions in section<input placeholder="1-5, 8, 10" data-i="${i}" data-k="custom" value="${esc(s.custom)}"></label>`:`<label>Questions${s.mode==='Random sample'?input(i,'count',s.count,1,n||9999):'<output>'+(file?n:'All')+'</output>'}</label>`}
  ${timed?`<label>Time (min)${input(i,'minutes',s.minutes,1,999)}</label>`:''}</div></article>`
 }
+function savedPapers(){
+ if(!pausedPapers.length)return ''
+ return `<article class="saved"><h2>${icon('clock')}Paused sessions</h2>${pausedPapers.map(s=>{
+ const p=s.papers[s.p],elapsed=s.pausedAt-s.start
+ return `<div class="entry row"><div><b>${esc(p.name)}</b>
+ <small>Paper ${s.p+1} of ${s.papers.length} · Question ${s.i+1} of ${p.qs.length} · ${p.limit?time(p.limit-elapsed+999)+' left':time(elapsed)+' elapsed'}</small>
+ <small>${p.qs.filter(q=>q.a).length} answered · ${new Date(s.pausedAt).toLocaleString()}</small></div>
+ <div>${btn('Discard','discard '+s.id,'link')}${btn(icon('play')+'Resume paper','restore '+s.id,'primary')}</div></div>`
+ }).join('')}</article>`
+}
 function home(){
  shell('home',isBank(source(slots[0]))?'Question bank':'New session',isBank(source(slots[0]))?'October 2026 · Choose a paper or sit both back to back.':'Import the October 2026 bank or choose your own PDF.',`
+ ${savedPapers()}
  <div class="layout"><div><article><h2>Session format</h2><div class="formats">${['Single paper','Two papers'].map((t,i)=>btn(icon(i?'stack':'paper')+'<span><b>'+t+'</b><small>'+(i?'2-minute break between papers':'One continuous sitting')+'</small></span><i></i>','format '+i,dual===!!i?'chosen':'')).join('')}</div></article>
  ${active().map(setup).join('')}</div><aside><article><h2>Session summary</h2>
  <div class="switch">${btn(icon('clock')+'Timed','timed',timed?'on':'')}${btn('∞ &nbsp; Untimed','free',!timed?'on':'')}</div>
@@ -296,7 +308,32 @@ function pausedScreen(){
  <p>Paper ${run.p+1} · Question ${run.i+1} of ${p.qs.length}</p>
  <h1>${time(p.limit?p.limit-elapsed+999:elapsed)}</h1>
  <p>${p.limit?'Time remaining':'Time elapsed'} · Both timers are paused</p>
- ${btn(icon('play')+'Resume exam','resume','primary')}</article></section>`
+ ${btn(icon('play')+'Resume exam','resume','primary')}${btn('Back to main menu','park','link')}</article></section>`
+}
+async function park(){
+ if(view!=='paused')return
+ run.id ||= crypto.randomUUID()
+ const next=[run,...pausedPapers.filter(s=>s.id!==run.id)]
+ show('<h2>Saving session…</h2>')
+ await data('pausedPapers',next)
+ pausedPapers=next
+ localStorage.removeItem('velaRun');run=null
+ close();home();window.scrollTo(0,0)
+}
+async function restore(id){
+ const s=pausedPapers.find(item=>item.id===id)
+ show('<h2>Opening session…</h2>')
+ for(const p of s.papers)if(p.src)await documentFor(p.src)
+ // Keep the saved copy until the active session is safely stored.
+ localStorage.velaRun=JSON.stringify(s)
+ const next=pausedPapers.filter(item=>item.id!==id)
+ await data('pausedPapers',next)
+ pausedPapers=next;run=s;close();resume()
+}
+async function discard(id){
+ if(!confirm('Discard this paused session and its answers? Your PDFs and completed results will stay saved.'))return
+ const next=pausedPapers.filter(item=>item.id!==id)
+ await data('pausedPapers',next);pausedPapers=next;home()
 }
 function resume(){
  const now=Date.now()
@@ -453,6 +490,7 @@ function notebook(){
  draw({src:f.id},q,$('#promptPage'))
 }
 const actions={
+ park,restore,discard,
  pause,resume,
  notebook,note:id=>{currentNote=id;notebook()},
  written:()=>{
@@ -479,6 +517,7 @@ const actions={
  format:i=>{dual=!!+i;if(dual&&isBank(source(slots[0]))){slots[0].group='P1';if(!slots[1].src)choose(source(slots[0]),1)}home()},timed:()=>{timed=true;home()},free:()=>{timed=false;home()},
  use:id=>{choose(get(id),0);home()},change:i=>{slots[i]=slot();home()},
  remove:async id=>{
+ if(pausedPapers.some(s=>s.papers.some(p=>p.src===id)))return show('<h2>Paper in use</h2><p>Finish or discard the paused session under New session before removing this PDF.</p>'+btn('Close','close'))
  if(!confirm('Remove this paper? Scores will remain, but you will lose its question previews.'))return
  library=library.filter(f=>f.id!==id);slots=slots.map(s=>s.src===id?slot():s)
  await persist();await data(id,null);delete docs[id]
