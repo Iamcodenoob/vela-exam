@@ -100,3 +100,11 @@ test('history records repeated attempts separately and distinguishes skips from 
  assert.deepEqual(rows.map(r=>r.status),['Mistakes','Mistakes','Skipped','Correct'])
  assert.deepEqual(rows.map(r=>r.date),[99,88,88,88])
 })
+import {pendingRows} from './bank.js'
+test('retry list clears on correct answers, tracks later mistakes and deduplicates IDs',()=>{
+ const row=(id,status)=>({q:{id},status})
+ const rows=[row('A-60','Correct'),row('P1-95','Mistakes'),row('P1-247','Skipped'),
+ row('A-60','Mistakes'),row('P1-95','Correct'),row('P1-247','Skipped')]
+ assert.deepEqual(pendingRows(rows),[rows[1],rows[2]])
+ assert.deepEqual(pendingRows([row('P1-95','Correct'),row('P1-247','Correct'),...rows]),[])
+})

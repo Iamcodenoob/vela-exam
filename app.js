@@ -1,5 +1,5 @@
 import {open,scan,detect,keys,paint} from './pdf.js?v=7940945'
-import {isBank,prepare,available,sections,sources,paperFor,coverage,drawRandom,mixes,questionLog} from './bank.js?v=history1'
+import {isBank,prepare,available,sections,sources,paperFor,coverage,drawRandom,mixes,questionLog,pendingRows} from './bank.js?v=retry1'
 const $=s=>document.querySelector(s), main=$('main'), modal=$('dialog')
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const letters='ABCDEFGHI', range=n=>Array.from({length:n},(_,i)=>i)
@@ -139,6 +139,7 @@ function home(){
  ${active().map(setup).join('')}</div><aside><article><h2>Session summary</h2>
  <div class="switch">${btn(icon('clock')+'Timed','timed',timed?'on':'')}${btn('∞ &nbsp; Untimed','free',!timed?'on':'')}</div>
  <div id="summary"></div><p class="note">${icon('clock')} Time spent on each question is recorded in both modes.</p></article>
+ ${bank()?retryButton():''}
  ${btn(icon('play')+'Try a sample session','demo','sample')}</aside></div>`)
  summary()
 }
@@ -257,6 +258,9 @@ async function start(demo=false){
  }
  return {name:isBank(f)?'October 2026 · '+(sections[s.group]||mixes[s.group]):f.name,src:f.id,limit:timed?s.minutes*60000:0,qs:structuredClone(qs)}
  })
+ await begin(papers,demo)
+}
+async function begin(papers,demo=false){
  show('<h2>Preparing papers…</h2>')
  for(const p of papers)if(p.src)await documentFor(p.src)
  close()
@@ -429,9 +433,50 @@ function graph(values,labels,unit){
  let max=Math.max(1,...values)
  return '<div class="graph">'+values.map((v,i)=>`<div title="${esc(labels[i])} · ${unit(v)}"><small>${unit(v)}</small><div style="height:${Math.max(2,108*v/max)}px"></div><small>${esc(labels[i])}</small></div>`).join('')+'</div>'
 }
+function retryPool(mode='Both',scope=null){
+ const f=bank()
+ if(!f)return []
+ const ids=new Set(pendingRows(questionLog(history,bankPaper)).filter(r=>mode==='Both'||mode===r.status).map(r=>r.q.id))
+ return available(f,'Mix').filter(q=>ids.has(q.id)&&(!scope||scope.has(q.id)))
+}
+function missedIds(p){
+ return new Set(p.qs.filter(q=>!q.a||q.key&&q.a!==q.key).map(q=>q.id))
+}
+function retryButton(){
+ const n=retryPool().length
+ return n?btn('Retry mistakes &amp; skipped · '+n,'retry','retry'):''
+}
+function retry(j){
+ const scope=j===undefined?null:missedIds(review.papers[j])
+ const countFor=mode=>retryPool(mode,scope).length
+ const n=countFor('Both')
+ if(!n)return
+ const modes=[['Both','Mistakes + skipped'],['Mistakes','Mistakes only'],['Skipped','Skipped only']]
+ show(`<h2>Retry paper</h2><p>Draw from the October bank. A correct answer on any submitted paper clears that question from your retry list.</p>
+ <label>${scope?'From this paper':'From all papers'}<select id="retryMode">${options(modes.map(([v,t])=>[v,t+' · '+countFor(v)]).filter(([v])=>countFor(v)),'Both')}</select></label>
+ <div class="fields"><label>Questions<input type="number" id="retryCount" min="1" max="${n}" value="${n}"></label>
+ <label>Minutes<input type="number" id="retryMinutes" min="1" max="999" value="${Math.min(999,Math.ceil(n*3.75))}" disabled></label></div>
+ <label><input id="retryFree" type="checkbox" checked> Untimed</label>
+ <p id="retryInfo"></p>${btn('Start retry paper',scope?'startRetry '+j:'startRetry','primary')}${btn('Cancel','close')}`)
+ const count=$('#retryCount'),minutes=$('#retryMinutes')
+ $('#retryMode').onchange=()=>{count.value=count.max=countFor($('#retryMode').value);count.oninput()}
+ count.oninput=()=>{minutes.value=Math.min(999,Math.ceil(+count.value*3.75))}
+ $('#retryFree').onchange=e=>minutes.disabled=e.target.checked
+}
+async function startRetry(j){
+ const count=+$('#retryCount').value,mins=+$('#retryMinutes').value,free=$('#retryFree').checked
+ const pool=retryPool($('#retryMode').value,j===undefined?null:missedIds(review.papers[j]))
+ if(!Number.isInteger(count)||count<1||count>pool.length||!free&&(!Number.isInteger(mins)||mins<1||mins>999)){
+ $('#retryInfo').textContent='Check the question count and time.';return
+ }
+ const qs=drawRandom(pool,count,{seen:new Set()})
+ await begin([{name:'October 2026 · Retry',src:bank().id,limit:free?0:mins*60000,qs:structuredClone(qs)}])
+}
 function log(mode='Answered'){
  const rows=questionLog(history,bankPaper)
+ const pending=new Set(pendingRows(rows))
  shell('log','Question history','October 2026 question bank · Each attempt is listed by submission time.',`
+ ${retryButton()}
  <article class="log"><div class="row"><div id="logTabs"></div>
  <div class="logFilters"><select id="origin" aria-label="Source"><option value="">All sources</option><option>P1</option><option>P2</option><option>A</option></select>
  <input id="findId" type="search" aria-label="Find question" placeholder="Find ID, e.g. P1-95"></div></div>
@@ -440,10 +485,13 @@ function log(mode='Answered'){
  function render(){
  const term=$('#findId').value.trim().toUpperCase(),prefix=$('#origin').value
  const matches=rows.filter(({q})=>(!prefix||q.id.startsWith(prefix+'-'))&&q.id.includes(term))
- const filter=t=>matches.filter(r=>t==='Answered'?r.q.a:r.status===t)
+ const filter=t=>matches.filter(r=>t==='Answered'?r.q.a:pending.has(r)&&r.status===t)
  $('#logTabs').innerHTML=['Answered','Mistakes','Skipped'].map(t=>`<button data-filter="${t}" aria-pressed="${t===mode}">${t} · ${filter(t).length}</button>`).join('')
  const list=filter(mode),start=page*30
- $('#logRows').innerHTML=list.length?`<p>${new Set(list.map(r=>r.q.id)).size} unique questions · Select an ID to review the question and solution.</p>
+ const visible=list.slice(start,start+30)
+ $('#logRows').innerHTML=list.length?`<h3>Time per question</h3>
+ ${graph(visible.map(r=>r.q.ms||0),visible.map(r=>r.q.id),time)}
+ <p>${new Set(list.map(r=>r.q.id)).size} unique questions · Select an ID to review the question and solution.</p>
  <div class="scroll"><table><thead><tr><th>Source ID</th><th>Submitted</th><th>Question</th><th>Your answer</th><th>Correct answer</th><th>Time spent</th></tr></thead>
  <tbody>${list.slice(start,start+30).map(({q,h,j,i,status,date:when})=>{
  const p=history[h].papers[j]
@@ -477,12 +525,63 @@ function results(r){
  shell('stats','Session results',date(r)+(r.demo?' · Sample session, excluded from history':''),`
  <article><div class="row"><h2>Raw score · ${score(all(r))}</h2>${btn('New session','home','primary')}</div>
  <p>${all(r).filter(q=>q.key).length} of ${all(r).length} questions have a key. Only keyed questions count towards the score.</p></article>
- ${!r.demo&&r.papers.some(p=>isBank(source(p)))?coveragePanel():''}
+ ${!r.demo&&r.papers.some(bankPaper)?coveragePanel():''}
  ${r.papers.map((p,j)=>`<article><h2>Paper ${j+1} · ${score(p.qs)}</h2><p>${esc(p.name)} · ${time(p.elapsed)} elapsed</p>
- ${!r.demo?btn('Delete paper','askDelete '+history.indexOf(r)+' '+j,'link'):''}<h3>Time per question</h3>${graph(p.qs.map(q=>q.ms||0),p.qs.map((_,i)=>'Q'+(i+1)),time)}
+ ${bankPaper(p)&&retryPool('Both',missedIds(p)).length?btn('Retry missed questions','retry '+j,'retry'):''}
+ ${!r.demo?btn('Export PDF','exportPaper '+j,'primary')+btn('Delete paper','askDelete '+history.indexOf(r)+' '+j,'link'):''}<h3>Time per question</h3>${graph(p.qs.map(q=>q.ms||0),p.qs.map((_,i)=>'Q'+(i+1)),time)}
  <p>Choose a question below to review your answer${isBank(get(p.src))?' and the worked solution':''}.</p>
  <table><thead><tr><th>Question</th><th>Source</th><th>Answer</th><th>Correct answer</th><th>Time</th></tr></thead>
  <tbody>${p.qs.map((q,i)=>`<tr><td>${!p.src||get(p.src)?btn('Q'+(i+1),'inspect '+j+' '+i,'link'):'Q'+(i+1)}${q.flag?' ⚑':''}</td><td>${esc(q.id)}</td><td class="${q.key?q.key===q.a?'good':'bad':''}">${q.a||'—'}</td><td>${q.key||'—'}</td><td>${time(q.ms||0)}</td></tr>`).join('')}</tbody></table></article>`).join('')}`)
+}
+function exportPaper(j){
+ const p=review.papers[j],file=get(p.src)||(bankPaper(p)&&bank())
+ if(!file)return show('<h2>PDF unavailable</h2><p>The original paper is missing from this browser’s library.</p>'+btn('Close','close'))
+ const entries=p.qs.map((q,i)=>{
+ const original=file.qs.find(x=>x.id===q.id)
+ return {number:i+1,q:{...q,key:q.key||original?.key},solution:original?.solution,time:time(q.ms||0)}
+ })
+ show(`<h2>Export paper ${+j+1}</h2><p>Includes the questions, your answers, the answer key and time spent. The PDF is generated in this browser.</p>
+ <label>Questions<select id="exportType">
+ <option value="all">Entire paper</option><option value="miss">Mistakes and skipped</option>
+ <option value="flag">Flagged</option><option value="custom">Custom selection</option></select></label>
+ <div class="exportGrid">${entries.map(({q,number})=>`<label><input type="checkbox" checked> Q${number} · ${esc(q.id)}</label>`).join('')}</div>
+ ${entries.some(e=>e.solution)?'<label><input id="worked" type="checkbox"> Include worked solutions</label>':''}
+ <p id="exportInfo"></p><button class="primary" id="downloadReview">Download PDF</button>${btn('Cancel','close')}`)
+ const boxes=[...modal.querySelectorAll('.exportGrid input')],type=$('#exportType')
+ const download=$('#downloadReview'),info=$('#exportInfo')
+ function update(){
+ const n=boxes.filter(b=>b.checked).length
+ info.textContent=n+' of '+boxes.length+' selected';download.disabled=!n
+ }
+ type.onchange=()=>{
+ boxes.forEach((b,i)=>{
+ const {q}=entries[i]
+ b.checked=type.value==='all'||type.value==='miss'&&(!q.a||q.key&&q.a!==q.key)||type.value==='flag'&&!!q.flag
+ })
+ update()
+ }
+ boxes.forEach(b=>b.onchange=()=>{type.value='custom';update()})
+ update()
+ download.onclick=async()=>{
+ const selected=entries.filter((_,i)=>boxes[i].checked),worked=$('#worked')?.checked
+ download.disabled=true
+
+ for(const control of modal.querySelectorAll('input,select'))control.disabled=true
+ const active=()=>download.isConnected&&modal.open
+ try{
+ const {reviewPdf}=await import('./export.js?v=retry1')
+ const blob=await reviewPdf(await documentFor(file.id),selected,worked,(i,n)=>{
+ if(!active())throw Error('Cancelled')
+ info.textContent='Preparing question '+i+' of '+n+'…'
+ })
+ if(!active())return
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(blob)
+ link.download='Vela-review-'+review.date+'-paper-'+(+j+1)+'.pdf'
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+ close()
+ }catch(e){if(active())warn(e)}
+ }
 }
 function askDelete(i,j){
  const r=history[i],single=j!==undefined
@@ -525,6 +624,7 @@ function notebook(){
  draw({src:f.id},q,$('#promptPage'))
 }
 const actions={
+ retry,startRetry,exportPaper,
  log,logReview:(h,j,i)=>{review=history[h];actions.inspect(j,i)},
  park,restore,discard,
  pause,resume,

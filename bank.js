@@ -67,6 +67,17 @@ export function questionLog(history,belongs){
  return rows.sort((a,b)=>b.date-a.date)
 }
 
+// The log is newest first. Keep one unresolved attempt per printed ID.
+export function pendingRows(rows){
+ const seen=new Set(),pending=[]
+ for(const row of rows){
+ if(seen.has(row.q.id)||row.status==='Ungraded')continue
+ seen.add(row.q.id)
+ if(row.status!=='Correct')pending.push(row)
+ }
+ return pending
+}
+
 // Replay in submission order. Saved IDs survive re-imports and older mixed
 // sessions. Removing a result also removes its contribution to progress.
 export function coverage(pool,history,belongs,since=0){

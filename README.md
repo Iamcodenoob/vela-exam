@@ -43,3 +43,11 @@ Library files and results use IndexedDB. Active sessions use localStorage. These
 History lists submitted October bank questions by submission time. Filter by original P1, P2 or A identifier, search an ID or select Mistakes or Skipped. Selecting an ID opens the question and its worked solution. Repeated attempts have separate rows. Deleting a result removes its entries from History.
 
 In Single paper mode the Paper 1 and Paper 2 presets include A questions classified by topic. Choose P1 only or P2 only for the original sections. A only draws from all 75 additional questions. P1 + all A and P2 + all A include the full A set. All mixed combines all 446 graded questions. The same saved attempts contribute to each applicable pool.
+
+## Retries and review PDFs
+
+History shows timing bars for the displayed page of attempts. Mistakes and Skipped show the latest unresolved outcome per source ID. A correct answer in a later submitted paper clears that ID, while earlier answers stay in Answered. Removing results recalculates the list.
+
+Use Retry mistakes & skipped on the dashboard or History to practise across all saved October bank sessions. In results, Retry missed questions limits the pool to that paper. Choose mistakes, skips or both, a question count and optional timer.
+
+Export PDF on each results page uses PDF-lib (license included in vendor) to generate a local file. Choose all, missed, flagged or individual questions. Each question is rendered as an image to preserve diagrams and mathematical notation. The header contains selectable answer and timing text. Worked solutions are optional for the October bank. Only share materials you have permission to share.
