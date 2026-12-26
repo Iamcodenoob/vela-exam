@@ -1,0 +1,27 @@
+# Vela
+
+An independent, browser-based exam simulator. All assets are local, including Mozilla PDF.js and its worker. The vendor folder contains its licenses. No build or account required.
+
+## Publish on GitHub Pages
+
+1. Put the contents of this folder at the root of your repository. Keep the vendor folder intact. Do not commit your exam papers or answer keys.
+2. In repository Settings → Pages, choose Deploy from a branch, then main and / (root). Save.
+3. Open the published HTTPS address in a modern browser. Import your own papers using the page.
+
+For local use, run `python -m http.server 8765 --bind 127.0.0.1` from this folder and open http://127.0.0.1:8765/. Opening index.html directly from disk will block JavaScript modules in most browsers.
+
+## Paper setup
+
+- Drop in a PDF. Large banks default to a random selection of 20 without replacement. Select a section if available. For a fully marked random paper, enable the answer key filter.
+- For two papers, choose Two papers and set up each independently. Each timer is in minutes. The two-minute break begins when paper 1 ends and can be skipped.
+- Custom selection uses positions in the current section, such as `1-4, 9, 12`. Check pages uses PDF page numbers instead. There, `2, 3, 4-6, 7` makes four questions with the third spanning three pages.
+- Detection recognises numbered Question headings and P1-, P2- and A- bank identifiers. Check the page list before starting. Scans without text need manual page selection. Multiple questions on one page need separate pages before import.
+- Mark scheme reads common numbered answer pairs and labelled solutions. Check all detected answers. Enter single letters A–H in source order or a dash for unknown. Image-only keys and mathematical answers without a letter need manual entry. An unkeyed question is excluded from the score. Changes apply to future attempts.
+
+## Sitting a paper
+
+Use A–H to answer, arrow keys to navigate, Alt+F to flag and V for the navigator. Click an answer again to clear it or right-click an option to strike it through. Aligned vertical choices can be selected on the page. Other layouts use a letter row. Full page restores margins and the letter row.
+
+The exam clock continues while the tab is hidden or closed. Per-question totals accumulate across visits while the question is visible, excluding the navigator, confirmation screen and break. Reload the same address to resume. Use one tab at a time.
+
+Library files and results use IndexedDB. Active sessions use localStorage. These are specific to the browser profile and site address. Clearing site data removes them. The sample session is excluded from history.

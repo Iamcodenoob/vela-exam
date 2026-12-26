@@ -1,0 +1,374 @@
+import {open,scan,detect,keys,paint} from './pdf.js'
+const $=s=>document.querySelector(s), main=$('main'), modal=$('dialog')
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const letters='ABCDEFGH', range=n=>Array.from({length:n},(_,i)=>i)
+const time=ms=>[Math.floor(ms/60000),Math.floor(ms/1000)%60].map(x=>String(x).padStart(2,'0')).join(':')
+const paths={
+ add:'M12 5v14M5 12h14',chart:'M4 20V10m7 10V4m7 16v-7',paper:'M5 3h9l5 5v13H5z M14 3v6h5M9 13h6M9 17h5',
+ upload:'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',arrow:'M4 12h16m-6-6 6 6-6 6',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+ stack:'M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4',flag:'M5 21V4q4-3 8 0t7 0v10q-3 3-7 0t-8 0',
+ grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3',play:'M7 4v16l13-8z',exit:'M14 4h6v16h-6M3 12h13m-6-6 6 6-6 6',back:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',expand:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6'}
+const icon=k=>'<svg class="icon" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>'
+const btn=(t,fn,cls='')=>`<button class="${cls}" data-act="${fn}">${t}</button>`
+const close=()=>modal.close()
+const show=html=>{modal.innerHTML=html;modal.showModal()}
+function warn(e){show('<h2>Something went wrong</h2><p>'+esc(e.message||e)+'</p>'+btn('Close','close'))}
+const db=await new Promise((ok,no)=>{
+ let r=indexedDB.open('vela',1)
+ r.onupgradeneeded=()=>r.result.createObjectStore('data')
+ r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)
+})
+function data(id,v){
+ return new Promise((ok,no)=>{
+ const tx=db.transaction('data',v===undefined?'readonly':'readwrite'),s=tx.objectStore('data')
+ const r=v===undefined?s.get(id):v===null?s.delete(id):s.put(v,id)
+ tx.oncomplete=()=>ok(r.result);tx.onabort=()=>no(tx.error)
+ })
+}
+let library=await data('library')||[],history=await data('history')||[],run=JSON.parse(localStorage.velaRun||'null')
+let dual=false,timed=true,docs={},view='home',zoom=1,full=false,scheme='',review=null
+const slot=()=>({src:'',group:'All',mode:'Original order',count:20,minutes:75,custom:''})
+let slots=[slot(),slot()]
+const source=s=>library.find(x=>x.id===s.src)
+function pool(s){
+ let qs=source(s)?.qs||[]
+ if(s.keyed)qs=qs.filter(q=>q.key)
+ if(s.group==='All')return qs
+ return qs.filter(q=>q.id.startsWith(s.group+'-'))
+}
+function selected(s){
+ const qs=pool(s)
+ if(s.mode==='Custom selection'){
+ let nums=new Set()
+ for(let x of s.custom.split(',')){
+ let [a,b=a]=x.trim().split('-').map(Number)
+ if(!Number.isInteger(a)||!Number.isInteger(b)||a<1||b>qs.length||a>b)return []
+ for(let i=a;i<=b;i++)nums.add(i)
+ }
+ return [...nums].map(i=>qs[i-1])
+ }
+ return s.mode==='Random sample'?qs.slice(0,s.count):qs
+}
+const active=()=>slots.slice(0,dual?2:1)
+const landscape=`<svg class="land" viewBox="0 0 570 160" aria-hidden="true">
+<defs><linearGradient id="mist"><stop stop-color="#f6f8f6"/><stop offset=".4" stop-color="#f6f8f6" stop-opacity="0"/><stop offset=".9" stop-color="#f6f8f6" stop-opacity="0"/><stop offset="1" stop-color="#f6f8f6"/></linearGradient></defs>
+<circle cx="385" cy="66" r="42" fill="#f4bc79"/>
+${range(24).map(i=>`<path d="M0 ${112+i} Q95 ${140-i} 200 ${69+i*3} T410 ${94+i*2} T580 ${88+i}" fill="none" stroke="#8bb9ac" stroke-width=".9"/>`).join('')}
+${range(22).map(i=>`<path d="M0 ${108+i*2} C155 ${65+i*4} 236 ${190-i} 370 ${102+i*2} S504 ${68+i*4} 580 ${92+i*2}" fill="none" stroke="#247c70" stroke-width="1"/>`).join('')}
+<path d="M271 33q6 0 10 6q2-7 10-9m8 19q5 0 8 4q2-5 7-6" fill="none" stroke="#174e47" stroke-width="2"/><rect width="570" height="160" fill="url(#mist)"/></svg>`
+function shell(tab,title,sub,body){
+ view=tab;document.body.className=''
+ main.innerHTML=`<header><nav><strong><svg viewBox="0 0 36 36" width="36"><path fill="#12816d" d="M1 5h10l8 18L28 1h7L21 34h-6z"/><path fill="#65bca6" d="M14 5h10l-5 12z"/></svg>Vela</strong>
+ ${[['home','add','New session'],['library','stack','Library'],['stats','chart','Performance']].map(([k,i,t])=>btn(icon(i)+t,k,k===tab?'current':'')).join('')}
+ <small>${icon('lock')} Stored locally</small></nav></header>
+ <section><div class="hero"><div><h1>${title}</h1><p>${sub}</p></div>${landscape}</div>${body}</section>`
+}
+function options(items,value){return items.map(([v,t])=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(t)}</option>`).join('')}
+const input=(i,key,value,min,max)=>`<input type="number" min="${min}" max="${max}" data-i="${i}" data-k="${key}" value="${value}">`
+function setup(s,i){
+ let file=source(s),n=pool(s).length
+ let select=(key,items)=>`<select data-i="${i}" data-k="${key}">${options(items,s[key])}</select>`
+ return `<article><div class="row"><h2>${icon('paper')} Paper ${i+1}</h2>${file?btn('Change PDF','change '+i,'link'):library.length?select('src',[['','Choose from library'],...library.map(f=>[f.id,f.name])]):''}</div>
+ ${file?`<div class="file"><b>${esc(file.name)}</b><small>${file.qs.length} questions · ${file.qs.filter(q=>q.key).length} answers detected</small><div>${btn('Check pages','pages '+file.id,'link')} · ${btn('Mark scheme','key '+file.id,'link')}</div></div>`:
+ `<label class="drop" data-drop="${i}"><input hidden type="file" accept=".pdf" data-file="${i}"><span>${icon('upload')}</span><b>Drop your paper here or <u>browse</u></b><small>PDF paper or question bank</small></label>`}
+ ${file?.qs.some(q=>q.id.startsWith('P1-'))?`<label>Section${select('group',[['All','All sections'],['P1','Paper 1'],['P2','Paper 2'],['A','Additional practice']])}</label>`:''}
+ ${file&&file.qs.some(q=>!q.key)&&s.mode==='Random sample'?`<label><input type="checkbox" data-i="${i}" data-k="keyed" ${s.keyed?'checked':''}> Only sample questions with an answer key</label>`:''}
+ <div class="fields"><label>Question order${select('mode',['Original order','Shuffle all','Random sample','Custom selection'].map(v=>[v,v]))}</label>
+ ${s.mode==='Custom selection'?`<label>Positions in section<input placeholder="1-5, 8, 10" data-i="${i}" data-k="custom" value="${esc(s.custom)}"></label>`:`<label>Questions${s.mode==='Random sample'?input(i,'count',s.count,1,n||9999):'<output>'+(file?n:'All')+'</output>'}</label>`}
+ ${timed?`<label>Time (min)${input(i,'minutes',s.minutes,1,999)}</label>`:''}</div></article>`
+}
+function home(){
+ shell('home','New session','Set up your papers and choose your pace.',`
+ <div class="layout"><div><article><h2>Session format</h2><div class="formats">${['Single paper','Two papers'].map((t,i)=>btn(icon(i?'stack':'paper')+'<span><b>'+t+'</b><small>'+(i?'2-minute break between papers':'One continuous sitting')+'</small></span><i></i>','format '+i,dual===!!i?'chosen':'')).join('')}</div></article>
+ ${active().map(setup).join('')}</div><aside><article><h2>Session summary</h2>
+ <div class="switch">${btn(icon('clock')+'Timed','timed',timed?'on':'')}${btn('∞ &nbsp; Untimed','free',!timed?'on':'')}</div>
+ <div id="summary"></div><p class="note">${icon('clock')} Time spent on each question is recorded in both modes.</p></article>
+ ${btn(icon('play')+'Try a sample session','demo','sample')}</aside></div>`)
+ summary()
+}
+function summary(){
+ let a=active(),n=a.reduce((t,s)=>t+selected(s).length,0),min=a.reduce((t,s)=>t+s.minutes,0)
+ let ready=a.every(s=>selected(s).length&&(s.mode!=='Random sample'||s.count<=pool(s).length&&s.count>0&&Number.isInteger(s.count))&&(!timed||Number.isInteger(s.minutes)&&s.minutes>=1&&s.minutes<=999))
+ $('#summary').innerHTML=`<dl><dt>Papers</dt><dd>${a.length}</dd><dt>Questions</dt><dd>${n||'—'}</dd>${dual?'<dt>Break</dt><dd>2 min</dd>':''}<dt>Total duration</dt><dd>${timed?min+(dual?2:0)+' min':'Untimed'}</dd></dl>
+ <button class="primary wide" data-act="start" ${ready?'':'disabled'}>Start session ${icon('arrow')}</button>${!ready&&a.every(source)?'<small>Check the question selection and time.</small>':''}`
+}
+function shelf(){
+ shell('library','Library','Papers and answer keys saved in this browser.',`<article><div class="row"><h2>My papers (${library.length})</h2><label class="primary">Import PDF<input hidden type="file" accept=".pdf" data-file="-1"></label></div>
+ ${library.map(f=>`<div class="entry"><b>${esc(f.name)}</b><small>${f.qs.length} questions · ${f.qs.filter(q=>q.key).length} answers</small><div>${btn('Use paper','use '+f.id)}${btn('Check pages','pages '+f.id)}${btn('Mark scheme','key '+f.id)}${btn('Remove','remove '+f.id)}</div></div>`).join('')||'<p>Import a question bank or a paper to reuse it here.</p>'}</article>`)
+}
+const refresh=()=>view==='library'?shelf():home()
+async function persist(){await data('library',library);close();refresh()}
+async function upload(file,i){
+ if(!file)return
+ show('<h2>Importing PDF</h2><p id="status">Opening…</p>')
+ try{
+ const rows=await scan(file,t=>$('#status').textContent=t)
+ let qs=detect(rows),guess=!qs.length
+ if(guess)qs=rows.map((_,j)=>({id:String(j+1),p:j+1,end:j+1,key:''}))
+ const f={name:file.name,id:crypto.randomUUID(),qs,total:rows.length,guess}
+ await data(f.id,file);library.push(f)
+ if(i>=0)slots[i]={...slot(),src:f.id,mode:qs.length>30?'Random sample':'Original order'}
+ await persist()
+ if(guess)pages(f.id)
+ }catch(e){warn(e)}
+}
+const get=id=>library.find(f=>f.id===id)
+function pages(id){
+ let f=get(id)
+ show(`<h2>Question pages</h2><p>${f.guess?'No headings detected. Check for covers and solutions. ':''}Enter one PDF page per question. Use a dash for a question spanning several pages. Separate questions with commas.</p>
+ <label>Pages 1–${f.total}<textarea id="numbers">${f.qs.map(q=>q.p===q.end?q.p:q.p+'-'+q.end).join(', ')}</textarea></label>
+ <label>Preview page<input id="preview" type="number" min="1" max="${f.total}" value="${f.qs[0].p}"></label><div id="previewBox"></div>
+ ${btn('Save pages','savePages '+id,'primary')}${btn('Cancel','close')}`)
+ $('#preview').onchange=async()=>{
+ let box=$('#previewBox');box.innerHTML=''
+ try{await paint(await documentFor(id),+$('#preview').value,box,true)}catch{box.textContent='Choose a valid page.'}
+ };$('#preview').onchange()
+}
+async function savePages(id){
+ let f=get(id),last=0
+ let qs=$('#numbers').value.split(',').map((v,i)=>{
+ const [p,end=p]=v.split('-').map(Number)
+ if(!/^\s*\d+(\s*-\s*\d+)?\s*$/.test(v)||p<=last||end<p||end>f.total)throw Error('Use ascending page numbers without overlaps.')
+ last=end
+ let old=f.qs.find(q=>q.p===p)
+ return {...old,id:old?.id||'p'+p,p,end,key:old?.key||''}
+ })
+ f.qs=qs;f.guess=false;await persist()
+}
+function key(id){
+ const f=get(id)
+ show(`<h2>Mark scheme</h2><p>Upload a numbered answer key or edit the letters in original question order. Use – for unknown answers. Check extracted answers before saving.</p>
+ <input type="file" accept=".pdf" id="mark"><p id="status"></p><label>Answers for ${f.qs.length} questions<textarea id="answers">${f.qs.map(q=>q.key||'-').join(' ')}</textarea></label><p id="keyInfo"></p>
+ ${btn('Save answers','saveKey '+id,'primary')}${btn('Cancel','close')}`)
+ const info=()=>$('#keyInfo').textContent=($('#answers').value.match(/[A-H]/gi)||[]).length+' answers entered'
+ $('#answers').oninput=info;info()
+ $('#mark').onchange=async e=>{
+ try{
+ let map=keys(await scan(e.target.files[0],s=>$('#status').textContent=s),true),found=0
+ $('#answers').value=f.qs.map((q,j)=>{
+ let a=map[q.id]||(!q.id.includes('-')&&map[j+1])
+ if(a)found++
+ return a||q.key||'-'
+ }).join(' ')
+ $('#status').textContent=found+' matched. Unmatched answers kept.';info()
+ }catch(e){warn(e)}
+ }
+}
+async function saveKey(id){
+ const f=get(id),a=$('#answers').value.toUpperCase().replace(/[\s,]/g,'').replaceAll('–','-')
+ if(/[^A-H-]/.test(a)||a.length!==f.qs.length){$('#keyInfo').textContent='Enter exactly '+f.qs.length+' letters or dashes.';return}
+ f.qs.forEach((q,i)=>q.key=a[i]==='-'?'':a[i]);await persist()
+}
+const examples=[
+ ['If 3ˣ = 9, what is the value of 3ˣ⁺¹?', ['6','12','18','27','81'],'D'],
+ ['Which of the following is a factor of x² − x − 12?', ['x + 2','x + 3','x + 4','x − 2','x − 3'],'B'],
+ ['A fair coin is tossed three times. What is the probability of exactly two heads?', ['⅛','¼','⅓','⅜','½'],'D']
+]
+async function documentFor(id){
+ if(!docs[id])docs[id]=data(id).then(file=>open(file))
+ return docs[id]
+}
+async function start(demo=false){
+ const papers=demo?[{name:'Sample session',limit:timed?300000:0,qs:examples.map((a,i)=>({id:String(i+1),key:a[2],example:i}))}]:active().map(s=>{
+ let f=source(s),qs=[...(s.mode==='Random sample'?pool(s):selected(s))]
+ if(['Random sample','Shuffle all'].includes(s.mode)){
+ for(let i=qs.length-1;i>0;i--){
+ let j=Math.floor(Math.random()*(i+1));[qs[i],qs[j]]=[qs[j],qs[i]]
+ }
+ if(s.mode==='Random sample')qs=qs.slice(0,s.count)
+ }
+ return {name:f.name,src:f.id,limit:timed?s.minutes*60000:0,qs:structuredClone(qs)}
+ })
+ show('<h2>Preparing papers…</h2>')
+ for(const p of papers)if(p.src)await documentFor(p.src)
+ close()
+ run={papers,p:0,i:0,start:Date.now(),last:Date.now(),demo}
+ save();exam()
+}
+const paper=()=>run.papers[run.p],question=()=>paper().qs[run.i]
+function save(){localStorage.velaRun=JSON.stringify(run)}
+function charge(now){
+ let q=question()
+ if(!run.nav&&!document.hidden)q.ms=(q.ms||0)+Math.max(0,now-run.last)
+ run.last=now
+}
+function tick(){
+ if(!run)return
+ const now=Date.now()
+ if(run.rest){
+ if(now>=run.rest)return second(run.rest)
+ $('#rest').textContent=time(run.rest-now+999);return
+ }
+ let p=paper(),elapsed=now-run.start
+ charge(p.limit?Math.min(now,run.start+p.limit):now)
+ if(p.limit&&elapsed>=p.limit)return finish(run.start+p.limit)
+ $('#clock').textContent=(p.limit?'Time Remaining ':'Time Elapsed ')+time(p.limit?p.limit-elapsed+999:elapsed)
+ if(p.limit&&p.limit-elapsed<300000)$('#clock').className='urgent'
+ if(Math.floor(now/1000)!==run.saved){run.saved=Math.floor(now/1000);save()}
+}
+function finish(now=Date.now()){
+ close();charge(now);run.nav=false
+ paper().elapsed=now-run.start
+ if(run.papers.length>run.p+1){run.rest=now+120000;save();rest();return}
+ let result={papers:run.papers,date:now,demo:run.demo}
+ if(!run.demo){history.unshift(result);data('history',history).catch(warn)}
+ run=null;localStorage.removeItem('velaRun');results(result)
+}
+function rest(){
+ view='rest';document.body.className=''
+ main.innerHTML=`<section class="pause"><article><h2>Paper 1 submitted</h2><h1 id="rest">02:00</h1><p>Take a break. Paper 2 starts automatically.</p>${btn('Start paper 2 now','second','primary')}</article></section>`;tick()
+}
+function second(now=Date.now()){
+ run.p++;run.i=0;run.start=now;run.last=Date.now();delete run.rest;save();exam()
+}
+function exam(){
+ view='exam';document.body.className='exam '+scheme
+ const p=paper(),q=question(),last=run.i===p.qs.length-1
+ main.innerHTML=`<div class="blue"><span>Test of Mathematics for University Admission${run.papers.length>1?' · Paper '+(run.p+1):''}</span>
+ <div>${icon('clock')}<span id="clock"></span><br>${icon('stack')} ${run.i+1} of ${p.qs.length}</div></div>
+ <div class="toolbar">${btn('−','minus')}${btn('Zoom','reset')}${btn('+','plus')}${p.src?btn(full?'Trim margins':'Full page','full'):''}${btn(icon('expand'),'screen')}
+ <div class="grow"></div><button data-act="flag" id="flag" aria-pressed="${!!q.flag}">${icon('flag')} <u>F</u>lag for Review</button>
+ <select aria-label="Color Scheme" id="color">${options([['','Color Scheme'],['cream','Cream'],['night','White on black']],scheme)}</select></div>
+ <div class="work"><div id="page"></div><div id="choices"></div></div>
+ <footer>${btn(icon('exit')+'<u>E</u>nd '+(run.papers.length>1?'Paper':'Exam'),'end')}<div class="grow"></div>
+ <button data-act="prev" ${run.i===0?'disabled':''}>${icon('back')} <u>P</u>revious</button>
+ ${btn(icon('grid')+'Na<u>v</u>igator','nav')}${btn((last?'Review':'<u>N</u>ext')+icon('next'),last?'nav':'next')}</footer>`
+ $('#color').onchange=e=>{scheme=e.target.value;document.body.className='exam '+scheme}
+ $('#page').style.zoom=zoom
+ draw(p,q,$('#page'));choices()
+ if(run.nav)navigatorGrid()
+ tick()
+}
+async function draw(p,q,box){
+ if(!p.src){box.textContent=examples[q.example][0];return}
+ box.textContent='Loading question…'
+ try{
+ const doc=await documentFor(p.src)
+ const content=document.createElement('div')
+ let marks
+ for(let n=q.p;n<=q.end;n++)marks=await paint(doc,n,content,full)
+ box.replaceChildren(content)
+ if(marks&&q.p===q.end&&box.id==='page'&&box.isConnected){
+ content.className='annotated'
+ content.append($('#choices'))
+ $('#choices').marks=marks
+ choices()
+ }
+ }catch{box.textContent='Could not display this PDF page. Try reloading the site.'}
+}
+function choices(){
+ const q=question(),demo=examples[q.example],marks=$('#choices').marks
+ $('#choices').className=demo?'vertical':''
+ $('#choices').innerHTML=letters.slice(0,demo?demo[1].length:8).split('').map((l,i)=>`<button role="radio" aria-checked="${q.a===l}" data-act="answer ${l}" class="${q.cross?.includes(l)?'cross':''}"><i></i>${demo?demo[1][i]:l}</button>`).join('')+
+ (demo?'':'<small>Right-click to strike through · Select again to clear</small>')
+ if(marks){
+ $('#choices').className='overlay'
+ $('#choices').innerHTML=marks.map(({letter:l,x,y})=>`<button aria-label="Answer ${l}" data-act="answer ${l}" role="radio" aria-checked="${q.a===l}" class="${q.cross?.includes(l)?'cross':''}" style="left:calc(${100*x}% - 22px);top:${y*100}%"><i></i></button>`).join('')
+ }
+ $('#choices').oncontextmenu=e=>{
+ const b=e.target.closest('button');if(!b)return
+ e.preventDefault();let l=b.dataset.act.at(-1)
+ if(q.a===l)return
+ q.cross=(q.cross||'').includes(l)?q.cross.replace(l,''):(q.cross||'')+l
+ choices();save()
+ }
+}
+function answer(l){
+ if(!$('#choices [data-act="answer '+l+'"]'))return
+ let q=question();q.a=q.a===l?'':l;q.cross=q.cross?.replace(l,'');choices();save()
+}
+function go(i){
+ if(!paper().qs[i])return
+ charge(Date.now());run.nav=false;run.i=+i;close();save();exam()
+}
+function navigatorGrid(filter='All'){
+ charge(Date.now());run.nav=true;save()
+ const qs=paper().qs
+ show(`<h2>Navigator</h2><p>${qs.filter(q=>q.a).length} of ${qs.length} answered · ${qs.filter(q=>q.flag).length} flagged</p>
+ ${['All','Unanswered','Flagged'].map(k=>btn(k,'nav '+k,k===filter?'primary':'')).join('')}
+ <div class="grid">${qs.map((q,i)=>filter==='Unanswered'&&q.a||filter==='Flagged'&&!q.flag?'':btn((i+1)+(q.flag?' ⚑':''),'go '+i,(q.a?'done ':'')+(i===run.i?'here':''))).join('')||'None'}</div>
+ ${btn('Return to question','return')}${btn('End paper','end','primary')}`)
+}
+function end(){
+ charge(Date.now());run.nav=true
+ const n=paper().qs.filter(q=>!q.a).length
+ show(`<h2>Submit paper ${run.p+1}?</h2><p>${n?n+' unanswered.':'All questions answered.'} You cannot change your answers after submission.</p>${btn('Review','nav')}${btn('Submit paper','submit','primary')}`)
+}
+function score(qs){
+ const marked=qs.filter(q=>q.key)
+ return marked.length?marked.filter(q=>q.key===q.a).length+' / '+marked.length:'Ungraded'
+}
+const date=r=>new Date(r.date).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})
+const all=r=>r.papers.flatMap(p=>p.qs)
+function graph(values,labels,unit){
+ let max=Math.max(1,...values)
+ return '<div class="graph">'+values.map((v,i)=>`<div title="${esc(labels[i])} · ${unit(v)}"><small>${unit(v)}</small><div style="height:${Math.max(2,108*v/max)}px"></div><small>${esc(labels[i])}</small></div>`).join('')+'</div>'
+}
+function stats(){
+ let recent=history.slice(0,12).reverse(),graded=recent.filter(r=>all(r).some(q=>q.key))
+ shell('stats','Performance','Your completed sessions, in this browser.',history.length?`
+ <div class="charts"><article><h2>Score over time</h2>${graded.length?graph(graded.map(r=>{let m=all(r).filter(q=>q.key);return Math.round(100*m.filter(q=>q.key===q.a).length/m.length)}),graded.map(r=>'#'+(history.length-history.indexOf(r))),v=>v+'%'):'<p>Add a mark scheme to see scores.</p>'}</article>
+ <article><h2>Average time per question</h2>${graph(recent.map(r=>all(r).reduce((a,q)=>a+(q.ms||0),0)/all(r).length),recent.map(r=>'#'+(history.length-history.indexOf(r))),time)}</article></div>
+ <article><h2>Session history</h2>${history.map((r,i)=>`<div class="entry"><b>#${history.length-i} · ${date(r)} · ${score(all(r))}</b><small>${r.papers.map(p=>esc(p.name)).join(' + ')}</small>${btn('View results','result '+i,'link')}</div>`).join('')}</article>`:'<article><h2>No sessions yet</h2><p>Complete a paper to see your scores and timing graphs here.</p>'+btn('New session','home','primary')+'</article>')
+}
+function results(r){
+ review=r
+ shell('stats','Session results',date(r)+(r.demo?' · Sample session, excluded from history':''),`
+ <article><div class="row"><h2>Raw score · ${score(all(r))}</h2>${btn('New session','home','primary')}</div>
+ <p>${all(r).filter(q=>q.key).length} of ${all(r).length} questions have a key. Only keyed questions count towards the score.</p></article>
+ ${r.papers.map((p,j)=>`<article><h2>Paper ${j+1} · ${score(p.qs)}</h2><p>${esc(p.name)} · ${time(p.elapsed)} elapsed</p>
+ <h3>Time per question</h3>${graph(p.qs.map(q=>q.ms||0),p.qs.map((_,i)=>'Q'+(i+1)),time)}
+ <table><thead><tr><th>Question</th><th>Source</th><th>Answer</th><th>Key</th><th>Time</th></tr></thead>
+ <tbody>${p.qs.map((q,i)=>`<tr><td>${!p.src||get(p.src)?btn('Q'+(i+1),'inspect '+j+' '+i,'link'):'Q'+(i+1)}${q.flag?' ⚑':''}</td><td>${esc(q.id)}</td><td class="${q.key?q.key===q.a?'good':'bad':''}">${q.a||'—'}</td><td>${q.key||'—'}</td><td>${time(q.ms||0)}</td></tr>`).join('')}</tbody></table></article>`).join('')}`)
+}
+const actions={
+ home,library:shelf,stats,close,pages,key,savePages,saveKey,
+ format:i=>{dual=!!+i;home()},timed:()=>{timed=true;home()},free:()=>{timed=false;home()},
+ use:id=>{slots[0]={...slot(),src:id};home()},change:i=>{slots[i]=slot();home()},
+ remove:async id=>{
+ if(!confirm('Remove this paper? Scores will remain, but you will lose its question previews.'))return
+ library=library.filter(f=>f.id!==id);slots=slots.map(s=>s.src===id?slot():s)
+ await persist();await data(id,null);delete docs[id]
+ },
+ start:()=>start(),demo:()=>start(true),second:()=>second(),answer,go,nav:navigatorGrid,end,submit:()=>finish(),
+ return:()=>go(run.i),next:()=>go(run.i+1),prev:()=>go(run.i-1),
+ flag:()=>{let q=question();q.flag=!q.flag;$('#flag').setAttribute('aria-pressed',q.flag);save()},
+ plus:()=>$('#page').style.zoom=zoom=Math.min(3,zoom+.2),
+ minus:()=>$('#page').style.zoom=zoom=Math.max(.6,zoom-.2),
+ reset:()=>$('#page').style.zoom=zoom=1,full:()=>{full=!full;exam()},
+ screen:()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen(),
+ result:i=>results(history[i]),inspect:(j,i)=>{
+ let p=review.papers[j],q=p.qs[i]
+ show('<h2>Question '+(+i+1)+'</h2><div id="inspect"></div><p>Answer '+(q.a||'—')+' · Key '+(q.key||'—')+'</p>'+btn('Close','close'))
+ draw(p,q,$('#inspect'))
+ }
+}
+document.onclick=async e=>{
+ let b=e.target.closest('[data-act]');if(!b)return
+ let [fn,...args]=b.dataset.act.split(' ')
+ try{await actions[fn](...args)}catch(err){warn(err)}
+}
+document.oninput=e=>{
+ let t=e.target,{i,k}=t.dataset
+ if(!k)return
+ let s=slots[i];s[k]=t.type==='number'?Number(t.value):t.value
+ if(k==='src'){s.group='All';s.mode=source(s)?.qs.length>30?'Random sample':'Original order'}
+ if(t.type==='checkbox'){s.keyed=t.checked;summary();return}
+ if(t.tagName==='SELECT'){if(k==='mode'||k==='src')s.keyed=false;s.count=Math.min(pool(s).length||20,20);home()}else summary()
+}
+document.onchange=e=>{if(e.target.dataset.file)upload(e.target.files[0],+e.target.dataset.file)}
+document.ondragover=e=>e.preventDefault()
+document.ondrop=e=>{e.preventDefault();let d=e.target.closest('[data-drop]');if(d)upload(e.dataTransfer.files[0],+d.dataset.drop)}
+modal.oncancel=e=>{if(run){e.preventDefault();go(run.i)}else if($('#status')&&!$('#mark'))e.preventDefault()}
+document.onkeydown=e=>{
+ if(view!=='exam'||modal.open||e.repeat||e.ctrlKey||e.metaKey||e.target.tagName==='SELECT')return
+ let k=e.key.toUpperCase()
+ if(!e.altKey&&/^[A-H]$/.test(k))return answer(k)
+ let fn=({ARROWLEFT:'prev',ARROWRIGHT:'next',N:'next',P:'prev',V:'nav',F:'flag',E:'end'})[k]
+ if(fn){e.preventDefault();if(fn==='next'&&run.i===paper().qs.length-1)fn='nav';actions[fn]()}
+}
+document.addEventListener('visibilitychange',()=>{if(run){run.last=Date.now();save()}})
+window.onpagehide=()=>{if(run){if(!run.rest)charge(Date.now());save()}}
+if(run){run.last=Date.now();run.rest?rest():exam()}else home()
+setInterval(tick,250)
+
