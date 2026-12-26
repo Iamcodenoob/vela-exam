@@ -61,3 +61,4 @@ aside .retry{width:100%}
 .exportGrid label:has(:checked){background:#14856710;border-color:var(--green)}
 .log .graph>div{min-width:51px}
 .log .graph small{white-space:nowrap}
+.timing{display:flex;flex-wrap:wrap;gap:14px;margin:16px 0 20px;padding:16px;background:#11836c0c;border:1px solid var(--line);border-radius:12px}.timing div{flex:1;min-width:115px}.timing b{display:block;font-size:20px;font-variant-numeric:tabular-nums;margin-top:5px}.timing div:last-child{color:var(--green)}

@@ -1,4 +1,5 @@
 import {open,scan,detect,keys,paint} from './pdf.js?v=7940945'
+import {account,finalizeTiming,shown,breakdown} from './timing.js?v=clock1'
 import {isBank,prepare,available,sections,sources,paperFor,coverage,drawRandom,mixes,questionLog,pendingRows} from './bank.js?v=retry1'
 const $=s=>document.querySelector(s), main=$('main'), modal=$('dialog')
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -138,7 +139,7 @@ function home(){
  <div class="layout"><div><article><h2>Session format</h2><div class="formats">${['Single paper','Two papers'].map((t,i)=>btn(icon(i?'stack':'paper')+'<span><b>'+t+'</b><small>'+(i?'2-minute break between papers':'One continuous sitting')+'</small></span><i></i>','format '+i,dual===!!i?'chosen':'')).join('')}</div></article>
  ${active().map(setup).join('')}</div><aside><article><h2>Session summary</h2>
  <div class="switch">${btn(icon('clock')+'Timed','timed',timed?'on':'')}${btn('∞ &nbsp; Untimed','free',!timed?'on':'')}</div>
- <div id="summary"></div><p class="note">${icon('clock')} Time spent on each question is recorded in both modes.</p></article>
+ <div id="summary"></div><p class="note">${icon('clock')} Switching tabs keeps the current timer running. Use Pause to stop both timers.</p></article>
  ${bank()?retryButton():''}
  ${btn(icon('play')+'Try a sample session','demo','sample')}</aside></div>`)
  summary()
@@ -264,17 +265,13 @@ async function begin(papers,demo=false){
  show('<h2>Preparing papers…</h2>')
  for(const p of papers)if(p.src)await documentFor(p.src)
  close()
- run={papers,p:0,i:0,start:Date.now(),last:Date.now(),demo}
+ const now=Date.now()
+ run={papers,p:0,i:0,start:now,last:now,demo}
  save();exam()
 }
 const paper=()=>run.papers[run.p],question=()=>paper().qs[run.i]
 function save(){localStorage.velaRun=JSON.stringify(run)}
-function charge(now){
- if(run.pausedAt)return
- let q=question()
- if(!run.nav&&!document.hidden)q.ms=(q.ms||0)+Math.max(0,now-run.last)
- run.last=now
-}
+function charge(now){account(run,now)}
 function tick(){
  if(!run||run.pausedAt)return
  const now=Date.now()
@@ -290,8 +287,10 @@ function tick(){
  if(Math.floor(now/1000)!==run.saved){run.saved=Math.floor(now/1000);save()}
 }
 function finish(now=Date.now()){
+ if(paper().limit)now=Math.min(now,run.start+paper().limit)
  close();charge(now);run.nav=false
  paper().elapsed=now-run.start
+ finalizeTiming(paper())
  paper().submittedAt=now
  if(run.papers.length>run.p+1){run.rest=now+120000;save();rest();return}
  let result={papers:run.papers,date:now,demo:run.demo}
@@ -303,7 +302,7 @@ function rest(){
  main.innerHTML=`<section class="pause"><article><h2>Paper 1 submitted</h2><h1 id="rest">02:00</h1><p>Take a break. Paper 2 starts automatically.</p>${btn('Start paper 2 now','second','primary')}</article></section>`;tick()
 }
 function second(now=Date.now()){
- run.p++;run.i=0;run.start=now;run.last=Date.now();delete run.rest;save();exam()
+ run.p++;run.i=0;run.start=now;run.last=now;delete run.rest;save();exam()
 }
 function pause(){
  const now=Date.now(),limit=paper().limit
@@ -365,7 +364,8 @@ function exam(){
  $('#color').onchange=e=>{scheme=e.target.value;document.body.className='exam '+scheme}
  $('#page').style.zoom=zoom
  draw(p,q,$('#page'));choices()
- if(run.nav)navigatorGrid()
+ if(run.nav==='submit')end()
+ else if(run.nav)navigatorGrid()
  tick()
 }
 async function draw(p,q,box){
@@ -419,7 +419,7 @@ function navigatorGrid(filter='All'){
  ${btn('Return to question','return')}${btn('End paper','end','primary')}`)
 }
 function end(){
- charge(Date.now());run.nav=true
+ charge(Date.now());run.nav='submit';save()
  const n=paper().qs.filter(q=>!q.a).length
  show(`<h2>Submit paper ${run.p+1}?</h2><p>${n?n+' unanswered.':'All questions answered.'} You cannot change your answers after submission.</p>${btn('Review','nav')}${btn('Submit paper','submit','primary')}`)
 }
@@ -490,12 +490,12 @@ function log(mode='Answered'){
  const list=filter(mode),start=page*30
  const visible=list.slice(start,start+30)
  $('#logRows').innerHTML=list.length?`<h3>Time per question</h3>
- ${graph(visible.map(r=>r.q.ms||0),visible.map(r=>r.q.id),time)}
+ ${graph(visible.map(r=>shown(r.q)),visible.map(r=>r.q.id),time)}
  <p>${new Set(list.map(r=>r.q.id)).size} unique questions · Select an ID to review the question and solution.</p>
  <div class="scroll"><table><thead><tr><th>Source ID</th><th>Submitted</th><th>Question</th><th>Your answer</th><th>Correct answer</th><th>Time spent</th></tr></thead>
  <tbody>${list.slice(start,start+30).map(({q,h,j,i,status,date:when})=>{
  const p=history[h].papers[j]
- return `<tr><td>${get(p.src)||bank()?btn(esc(q.id),'logReview '+h+' '+j+' '+i,'link'):esc(q.id)}${q.flag?' ⚑':''}</td><td>${date({date:when})}</td><td>${esc(p.name.replace('October 2026 · ',''))} · Q${i+1}</td><td class="${status==='Correct'?'good':status==='Mistakes'?'bad':''}">${q.a||'—'}</td><td>${q.key||'—'}</td><td>${time(q.ms||0)}</td></tr>`
+ return `<tr><td>${get(p.src)||bank()?btn(esc(q.id),'logReview '+h+' '+j+' '+i,'link'):esc(q.id)}${q.flag?' ⚑':''}</td><td>${date({date:when})}</td><td>${esc(p.name.replace('October 2026 · ',''))} · Q${i+1}</td><td class="${status==='Correct'?'good':status==='Mistakes'?'bad':''}">${q.a||'—'}</td><td>${q.key||'—'}</td><td>${time(shown(q))}</td></tr>`
  }).join('')}</tbody></table></div>
  ${list.length>30?`<div class="row"><button id="older" ${page?'':'disabled'}>Previous</button><small>${start+1}–${Math.min(start+30,list.length)} of ${list.length}</small><button id="more" ${start+30<list.length?'':'disabled'}>Next</button></div>`:''}`:'<p>No matching attempts. Submitted October bank papers appear here.</p>'
  if($('#more')){
@@ -520,6 +520,15 @@ function stats(){
  <article><h2>Average time per question</h2>${graph(recent.map(r=>all(r).reduce((a,q)=>a+(q.ms||0),0)/all(r).length),recent.map(r=>'#'+(history.length-history.indexOf(r))),time)}</article></div>
  <article><h2>Session history</h2>${history.map((r,i)=>`<div class="entry"><b>#${history.length-i} · ${date(r)} · ${score(all(r))}</b><small>${r.papers.map(p=>esc(p.name)).join(' + ')}</small>${btn('View results','result '+i,'link')}${btn(r.papers.length>1?'Delete session':'Delete paper','askDelete '+i,'link')}</div>`).join('')}</article>`:'<article><h2>No sessions yet</h2><p>Complete a paper to see your scores and timing graphs here.</p>'+btn('New session','home','primary')+'</article>'))
 }
+function timingSummary(p){
+ const t=breakdown(p)
+ const items=[['Questions',t.questions]]
+ if(p.timing)items.push(['Navigator',t.navigator],['Submission screen',t.confirmation])
+ if(t.untracked)items.push(['Untracked',t.untracked])
+ items.push(['Total',t.total])
+ return `<div class="timing">${items.map(([label,value])=>'<div><small>'+label+'</small><b>'+time(value)+'</b></div>').join('')}</div>
+ ${t.untracked?'<p>Earlier timing data cannot separate time away from questions, navigation and rounding.</p>':''}`
+}
 function results(r){
  review=r
  shell('stats','Session results',date(r)+(r.demo?' · Sample session, excluded from history':''),`
@@ -527,18 +536,19 @@ function results(r){
  <p>${all(r).filter(q=>q.key).length} of ${all(r).length} questions have a key. Only keyed questions count towards the score.</p></article>
  ${!r.demo&&r.papers.some(bankPaper)?coveragePanel():''}
  ${r.papers.map((p,j)=>`<article><h2>Paper ${j+1} · ${score(p.qs)}</h2><p>${esc(p.name)} · ${time(p.elapsed)} elapsed</p>
+ ${timingSummary(p)}
  ${bankPaper(p)&&retryPool('Both',missedIds(p)).length?btn('Retry missed questions','retry '+j,'retry'):''}
- ${!r.demo?btn('Export PDF','exportPaper '+j,'primary')+btn('Delete paper','askDelete '+history.indexOf(r)+' '+j,'link'):''}<h3>Time per question</h3>${graph(p.qs.map(q=>q.ms||0),p.qs.map((_,i)=>'Q'+(i+1)),time)}
+ ${!r.demo?btn('Export PDF','exportPaper '+j,'primary')+btn('Delete paper','askDelete '+history.indexOf(r)+' '+j,'link'):''}<h3>Time per question</h3>${graph(p.qs.map(shown),p.qs.map((_,i)=>'Q'+(i+1)),time)}
  <p>Choose a question below to review your answer${isBank(get(p.src))?' and the worked solution':''}.</p>
  <table><thead><tr><th>Question</th><th>Source</th><th>Answer</th><th>Correct answer</th><th>Time</th></tr></thead>
- <tbody>${p.qs.map((q,i)=>`<tr><td>${!p.src||get(p.src)?btn('Q'+(i+1),'inspect '+j+' '+i,'link'):'Q'+(i+1)}${q.flag?' ⚑':''}</td><td>${esc(q.id)}</td><td class="${q.key?q.key===q.a?'good':'bad':''}">${q.a||'—'}</td><td>${q.key||'—'}</td><td>${time(q.ms||0)}</td></tr>`).join('')}</tbody></table></article>`).join('')}`)
+ <tbody>${p.qs.map((q,i)=>`<tr><td>${!p.src||get(p.src)?btn('Q'+(i+1),'inspect '+j+' '+i,'link'):'Q'+(i+1)}${q.flag?' ⚑':''}</td><td>${esc(q.id)}</td><td class="${q.key?q.key===q.a?'good':'bad':''}">${q.a||'—'}</td><td>${q.key||'—'}</td><td>${time(shown(q))}</td></tr>`).join('')}</tbody></table></article>`).join('')}`)
 }
 function exportPaper(j){
  const p=review.papers[j],file=get(p.src)||(bankPaper(p)&&bank())
  if(!file)return show('<h2>PDF unavailable</h2><p>The original paper is missing from this browser’s library.</p>'+btn('Close','close'))
  const entries=p.qs.map((q,i)=>{
  const original=file.qs.find(x=>x.id===q.id)
- return {number:i+1,q:{...q,key:q.key||original?.key},solution:original?.solution,time:time(q.ms||0)}
+ return {number:i+1,q:{...q,key:q.key||original?.key},solution:original?.solution,time:time(shown(q))}
  })
  show(`<h2>Export paper ${+j+1}</h2><p>Includes the questions, your answers, the answer key and time spent. The PDF is generated in this browser.</p>
  <label>Questions<select id="exportType">
@@ -698,7 +708,8 @@ document.onkeydown=e=>{
  let fn=({ARROWLEFT:'prev',ARROWRIGHT:'next',N:'next',P:'prev',V:'nav',F:'flag',E:'end'})[k]
  if(fn){e.preventDefault();if(fn==='next'&&run.i===paper().qs.length-1)fn='nav';actions[fn]()}
 }
-document.addEventListener('visibilitychange',()=>{if(run){run.last=Date.now();save()}})
-window.onpagehide=()=>{if(run){if(!run.rest)charge(Date.now());save()}}
-if(run){run.last=Date.now();run.rest?rest():exam()}else home()
+function checkpoint(){if(run){charge(Date.now());save();tick()}}
+document.addEventListener('visibilitychange',checkpoint)
+window.onpagehide=checkpoint
+if(run){run.rest?rest():exam()}else home()
 setInterval(tick,250)
