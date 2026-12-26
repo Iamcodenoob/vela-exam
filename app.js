@@ -1,5 +1,5 @@
 import {open,scan,detect,keys,paint} from './pdf.js?v=7940945'
-import {isBank,prepare,available,sections,sources,paperFor,coverage,drawRandom} from './bank.js?v=7940945'
+import {isBank,prepare,available,sections,sources,paperFor,coverage,drawRandom,mixes,questionLog} from './bank.js?v=history1'
 const $=s=>document.querySelector(s), main=$('main'), modal=$('dialog')
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const letters='ABCDEFGHI', range=n=>Array.from({length:n},(_,i)=>i)
@@ -41,11 +41,13 @@ function choose(f,i){
  if(i===0&&isBank(f)&&(!slots[1].src||isBank(source(slots[1]))))choose(f,1)
 }
 if(bank())choose(bank(),0)
-function progress(f,qs){
- return coverage(qs,history,p=>p.src===f.id||isBank(f)&&(
- isBank(source(p))||p.name===f.name||p.name?.startsWith('October 2026 · ')||
+function bankPaper(p){
+ return isBank(source(p))||p.name?.startsWith('October 2026 · ')||
  /October.*2026.*Question.Bank/i.test(p.name)||p.qs.some(q=>q.solution&&q.options)
- ),isBank(f)?Number(localStorage.velaReset||0):0)
+}
+function progress(f,qs){
+ return coverage(qs,history,p=>p.src===f.id||isBank(f)&&(bankPaper(p)||p.name===f.name),
+ isBank(f)?Number(localStorage.velaReset||0):0)
 }
 function meter(f,g){
  const {seen,total,round}=progress(f,available(f,g))
@@ -59,6 +61,8 @@ function bankPanel(f,s,i){
  const groups=dual?[i?'P2':'P1']:Object.keys(sections)
  return `<div class="bank"><div class="row"><b>October 2026 question bank</b>${btn('Notes · '+f.qs.filter(q=>q.issue).length,'notes '+f.id,'link')}</div>
  <div class="groups">${groups.map(g=>btn(sections[g]+meter(f,g),'group '+i+' '+g,s.group===g?'picked':'')).join('')}</div>
+ ${dual?'':`<div class="mixes">${Object.entries(mixes).map(([g,label])=>btn(label+' · '+available(f,g).length,'group '+i+' '+g,s.group===g?'picked':'')).join('')}</div>`}
+ <p class="mix-note">${sections[s.group]?'Paper presets include A questions matched by topic.':mixes[s.group]+' · '+meter(f,s.group)} </p>
  <small>Only submitted answers count. Skipped questions stay in the pool.</small>
  <div class="row">${btn('Open notebook','notebook','link')}${btn('Reset progress','resetBank','reset-button')}</div></div>`
 }
@@ -100,7 +104,7 @@ ${range(22).map(i=>`<path d="M0 ${108+i*2} C155 ${65+i*4} 236 ${190-i} 370 ${102
 function shell(tab,title,sub,body){
  view=tab;document.body.className=localStorage.velaTheme==='dark'?'dark':''
  main.innerHTML=`<header><nav><strong><svg viewBox="0 0 36 36" width="36"><path fill="#12816d" d="M1 5h10l8 18L28 1h7L21 34h-6z"/><path fill="#65bca6" d="M14 5h10l-5 12z"/></svg>Vela</strong>
- ${[['home','add','New session'],['library','stack','Library'],['notebook','paper','Notebook'],['stats','chart','Performance']].map(([k,i,t])=>btn(icon(i)+t,k,k===tab?'current':'')).join('')}
+ ${[['home','add','New session'],['library','stack','Library'],['notebook','paper','Notebook'],['log','clock','History'],['stats','chart','Performance']].map(([k,i,t])=>btn(icon(i)+t,k,k===tab?'current':'')).join('')}
  <small>${icon('lock')} Stored locally</small>${btn(document.body.classList.contains('dark')?'☀ Light mode':'☾ Dark mode','theme','theme')}</nav></header>
  <section><div class="hero"><div><h1>${title}</h1><p>${sub}</p></div>${landscape}</div>${body}</section>`
 }
@@ -251,7 +255,7 @@ async function start(demo=false){
  let j=Math.floor(Math.random()*(i+1));[qs[i],qs[j]]=[qs[j],qs[i]]
  }
  }
- return {name:isBank(f)?'October 2026 · '+sections[s.group]:f.name,src:f.id,limit:timed?s.minutes*60000:0,qs:structuredClone(qs)}
+ return {name:isBank(f)?'October 2026 · '+(sections[s.group]||mixes[s.group]):f.name,src:f.id,limit:timed?s.minutes*60000:0,qs:structuredClone(qs)}
  })
  show('<h2>Preparing papers…</h2>')
  for(const p of papers)if(p.src)await documentFor(p.src)
@@ -284,6 +288,7 @@ function tick(){
 function finish(now=Date.now()){
  close();charge(now);run.nav=false
  paper().elapsed=now-run.start
+ paper().submittedAt=now
  if(run.papers.length>run.p+1){run.rest=now+120000;save();rest();return}
  let result={papers:run.papers,date:now,demo:run.demo}
  if(!run.demo){history.unshift(result);data('history',history).catch(warn)}
@@ -424,9 +429,39 @@ function graph(values,labels,unit){
  let max=Math.max(1,...values)
  return '<div class="graph">'+values.map((v,i)=>`<div title="${esc(labels[i])} · ${unit(v)}"><small>${unit(v)}</small><div style="height:${Math.max(2,108*v/max)}px"></div><small>${esc(labels[i])}</small></div>`).join('')+'</div>'
 }
+function log(mode='Answered'){
+ const rows=questionLog(history,bankPaper)
+ shell('log','Question history','October 2026 question bank · Each attempt is listed by submission time.',`
+ <article class="log"><div class="row"><div id="logTabs"></div>
+ <div class="logFilters"><select id="origin" aria-label="Source"><option value="">All sources</option><option>P1</option><option>P2</option><option>A</option></select>
+ <input id="findId" type="search" aria-label="Find question" placeholder="Find ID, e.g. P1-95"></div></div>
+ <div id="logRows"></div></article>`)
+ let page=0
+ function render(){
+ const term=$('#findId').value.trim().toUpperCase(),prefix=$('#origin').value
+ const matches=rows.filter(({q})=>(!prefix||q.id.startsWith(prefix+'-'))&&q.id.includes(term))
+ const filter=t=>matches.filter(r=>t==='Answered'?r.q.a:r.status===t)
+ $('#logTabs').innerHTML=['Answered','Mistakes','Skipped'].map(t=>`<button data-filter="${t}" aria-pressed="${t===mode}">${t} · ${filter(t).length}</button>`).join('')
+ const list=filter(mode),start=page*30
+ $('#logRows').innerHTML=list.length?`<p>${new Set(list.map(r=>r.q.id)).size} unique questions · Select an ID to review the question and solution.</p>
+ <div class="scroll"><table><thead><tr><th>Source ID</th><th>Submitted</th><th>Question</th><th>Your answer</th><th>Correct answer</th><th>Time spent</th></tr></thead>
+ <tbody>${list.slice(start,start+30).map(({q,h,j,i,status,date:when})=>{
+ const p=history[h].papers[j]
+ return `<tr><td>${get(p.src)||bank()?btn(esc(q.id),'logReview '+h+' '+j+' '+i,'link'):esc(q.id)}${q.flag?' ⚑':''}</td><td>${date({date:when})}</td><td>${esc(p.name.replace('October 2026 · ',''))} · Q${i+1}</td><td class="${status==='Correct'?'good':status==='Mistakes'?'bad':''}">${q.a||'—'}</td><td>${q.key||'—'}</td><td>${time(q.ms||0)}</td></tr>`
+ }).join('')}</tbody></table></div>
+ ${list.length>30?`<div class="row"><button id="older" ${page?'':'disabled'}>Previous</button><small>${start+1}–${Math.min(start+30,list.length)} of ${list.length}</small><button id="more" ${start+30<list.length?'':'disabled'}>Next</button></div>`:''}`:'<p>No matching attempts. Submitted October bank papers appear here.</p>'
+ if($('#more')){
+ $('#older').onclick=()=>{page--;render();$('#logTabs').scrollIntoView()}
+ $('#more').onclick=()=>{page++;render();$('#logTabs').scrollIntoView()}
+ }
+ }
+ $('#logTabs').onclick=e=>{if(e.target.dataset.filter){mode=e.target.dataset.filter;page=0;render()}}
+ $('#findId').oninput=$('#origin').onchange=()=>{page=0;render()}
+ render()
+}
 function stats(){
  let recent=history.slice(0,12).reverse(),graded=recent.filter(r=>all(r).some(q=>q.key))
- const attempts=history.flatMap(all).filter(q=>q.key)
+ const attempts=questionLog(history,bankPaper).map(r=>r.q).filter(q=>q.key)
  const bySection=Object.entries(sections).map(([g,title])=>{
  const qs=attempts.filter(q=>paperFor(q.id)===g)
  return qs.length?`<tr><td>${title}</td><td>${score(qs)}</td><td>${time(qs.reduce((sum,q)=>sum+(q.ms||0),0)/qs.length)}</td></tr>`:''
@@ -490,6 +525,7 @@ function notebook(){
  draw({src:f.id},q,$('#promptPage'))
 }
 const actions={
+ log,logReview:(h,j,i)=>{review=history[h];actions.inspect(j,i)},
  park,restore,discard,
  pause,resume,
  notebook,note:id=>{currentNote=id;notebook()},
@@ -530,7 +566,9 @@ const actions={
  reset:()=>$('#page').style.zoom=zoom=1,full:()=>{full=!full;exam()},
  screen:()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen(),
  result:i=>results(history[i]),inspect:(j,i)=>{
- let p=review.papers[j],q=p.qs[i],original=get(p.src)?.qs.find(x=>x.id===q.id)
+ let p=review.papers[j],q=p.qs[i]
+ if(!get(p.src)&&bankPaper(p)&&bank())p={...p,src:bank().id}
+ const original=get(p.src)?.qs.find(x=>x.id===q.id)
  show('<div class="row"><h2>Question '+(+i+1)+' · '+esc(q.id)+'</h2>'+btn('Close','close')+'</div><p>Your answer <b>'+(q.a||'Unanswered')+'</b> · Correct answer <b>'+(q.key||original?.key||'Unknown')+'</b></p><div id="inspect"></div>'+(original?.solution?'<h3>Worked solution</h3><div id="solution"></div>':'')+btn('Close','close'))
  draw(p,q,$('#inspect'))
  if(original?.solution)draw(p,{p:original.solution,end:original.solution},$('#solution'))

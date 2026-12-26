@@ -41,3 +41,15 @@ nav .theme{height:auto;border:1px solid var(--line);border-radius:9px;padding:8p
 @media(max-width:660px){nav{justify-content:space-between}nav button{font-size:12px;padding-inline:1px}.notebook .row button{padding-inline:6px}.notebook h2{font-size:16px}.sheet{padding:6px}}
 button.reset-button{font-size:14px;border:1px solid var(--green);color:var(--green);padding:8px 12px}
 .saved .entry{flex-wrap:wrap;gap:12px;overflow-wrap:anywhere}.saved .entry .primary{color:white;padding:12px 18px}.dark .saved .entry .primary{color:#10231f}.saved .entry>div{min-width:0}
+.mixes{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.mixes button{font-size:14px;padding:10px 4px;border:1px solid var(--line)}
+.mixes .picked,#logTabs button[aria-pressed=true]{color:var(--green);background:#13867410;box-shadow:inset 0 0 0 1px var(--green)}
+article .mix-note{font-size:13px;margin:9px 0 0}.mix-note progress{margin:0 8px;accent-color:var(--green);max-width:24%;height:9px}
+.log .row{flex-wrap:wrap}.logFilters,#logTabs{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.logFilters #origin,.logFilters #findId{font-size:14px;height:39px;margin:0;width:132px}
+.logFilters #findId{width:185px}
+.log .scroll{overflow:auto}.log td,.log th{white-space:nowrap;font-size:14px}
+.log .row:last-child{margin-top:12px}
+nav{gap:6px}nav strong{margin-right:18px}
+@media(max-width:1120px){nav small{display:none}nav strong{margin-right:auto}}
+@media(max-width:700px){nav{flex-wrap:wrap;height:auto;gap:0;justify-content:space-between}nav strong{width:100%;margin:10px 0}nav .theme{position:absolute;right:0;top:9px}nav button{font-size:12px;padding:8px 2px}.mixes{grid-template-columns:1fr 1fr}#logTabs button{font-size:13px;padding:9px 5px}.logFilters #findId{flex:1;min-width:110px}.logFilters #origin{width:112px}.logFilters{width:100%}}

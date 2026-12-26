@@ -49,8 +49,22 @@ export function prepare(f){
  if(q.issue)q.key=''
  }
 }
+export const mixes={Mix:'All mixed',A:'A only',Only1:'P1 only',Only2:'P2 only',Plus1:'P1 + all A',Plus2:'P2 + all A'}
+const prefixes={Mix:['P1','P2','A'],A:['A'],Only1:['P1'],Only2:['P2'],Plus1:['P1','A'],Plus2:['P2','A']}
 export function available(f,g){
- return f.qs.filter(q=>!q.issue&&q.key&&paperFor(q.id)===g)
+ return f.qs.filter(q=>!q.issue&&q.key&&(prefixes[g]?prefixes[g].includes(q.id.split('-')[0]):paperFor(q.id)===g))
+}
+
+export function questionLog(history,belongs){
+ const rows=[]
+ history.forEach((session,h)=>session.papers.forEach((p,j)=>{
+ if(!belongs(p))return
+ p.qs.forEach((q,i)=>{
+ const status=!q.a?'Skipped':!q.key?'Ungraded':q.a===q.key?'Correct':'Mistakes'
+ rows.push({q,h,j,i,status,date:p.submittedAt||session.date})
+ })
+ }))
+ return rows.sort((a,b)=>b.date-a.date)
 }
 
 // Replay in submission order. Saved IDs survive re-imports and older mixed

@@ -37,3 +37,9 @@ Use A–H to answer, arrow keys to navigate, Alt+F to flag and V for the navigat
 Choose Pause in the exam toolbar to hide the question and freeze both timers. Use Resume exam to continue. Choose Back to main menu to save a paused session in this browser. Under New session, choose Resume paper to continue later. You can keep multiple papers paused. Pausing survives a reload. Without pausing, the exam clock continues while the tab is hidden or closed. Per-question totals accumulate across visits while the question is visible, excluding the navigator, confirmation screen and break. Reload the same address to resume. Use one tab at a time.
 
 Library files and results use IndexedDB. Active sessions use localStorage. These are specific to the browser profile and site address. Clearing site data removes them. The sample session is excluded from history.
+
+## History and question sources
+
+History lists submitted October bank questions by submission time. Filter by original P1, P2 or A identifier, search an ID or select Mistakes or Skipped. Selecting an ID opens the question and its worked solution. Repeated attempts have separate rows. Deleting a result removes its entries from History.
+
+In Single paper mode the Paper 1 and Paper 2 presets include A questions classified by topic. Choose P1 only or P2 only for the original sections. A only draws from all 75 additional questions. P1 + all A and P2 + all A include the full A set. All mixed combines all 446 graded questions. The same saved attempts contribute to each applicable pool.

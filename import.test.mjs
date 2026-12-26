@@ -78,3 +78,25 @@ test('blank submissions, cleared answers and pre-reset results do not count',()=
  assert.equal(paperFor('A-1'),'P1')
  assert.equal(paperFor('A-125'),'P2')
 })
+import {mixes,questionLog} from './bank.js'
+test('source mixes use original prefixes and exclude notebook questions',()=>{
+ const qs=Object.entries({P1:258,P2:124,A:171}).flatMap(([g,count])=>
+ Array.from({length:count},(_,i)=>({id:g+'-'+(i+1),key:'A'})))
+ const f={total:1130,qs}
+ prepare(f)
+ const sizes={Mix:446,A:75,Only1:249,Only2:122,Plus1:324,Plus2:197}
+ for(const g in mixes){
+ const pool=available(f,g)
+ assert.equal(pool.length,sizes[g])
+ assert.equal(new Set(pool.map(q=>q.id)).size,pool.length)
+ assert(pool.every(q=>!q.issue))
+ }
+ assert(available(f,'Plus1').some(q=>q.id==='A-125'))
+ assert(available(f,'Only2').every(q=>q.id.startsWith('P2-')))
+})
+test('history records repeated attempts separately and distinguishes skips from errors',()=>{
+ const qs=[{id:'P1-95',a:'A',key:'C'},{id:'P1-247',key:'C'},{id:'A-60',a:'B',key:'B'}]
+ const rows=questionLog([{date:99,papers:[{qs,submittedAt:88},{qs:[qs[0]]},{other:true,qs}]}],p=>!p.other)
+ assert.deepEqual(rows.map(r=>r.status),['Mistakes','Mistakes','Skipped','Correct'])
+ assert.deepEqual(rows.map(r=>r.date),[99,88,88,88])
+})
