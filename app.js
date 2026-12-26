@@ -1,7 +1,8 @@
 import {open,scan,detect,keys,paint} from './pdf.js'
+import {isBank,prepare,available,sections} from './bank.js'
 const $=s=>document.querySelector(s), main=$('main'), modal=$('dialog')
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const letters='ABCDEFGH', range=n=>Array.from({length:n},(_,i)=>i)
+const letters='ABCDEFGHI', range=n=>Array.from({length:n},(_,i)=>i)
 const time=ms=>[Math.floor(ms/60000),Math.floor(ms/1000)%60].map(x=>String(x).padStart(2,'0')).join(':')
 const paths={
  add:'M12 5v14M5 12h14',chart:'M4 20V10m7 10V4m7 16v-7',paper:'M5 3h9l5 5v13H5z M14 3v6h5M9 13h6M9 17h5',
@@ -30,7 +31,31 @@ let dual=false,timed=true,docs={},view='home',zoom=1,full=false,scheme='',review
 const slot=()=>({src:'',group:'All',mode:'Original order',count:20,minutes:75,custom:''})
 let slots=[slot(),slot()]
 const source=s=>library.find(x=>x.id===s.src)
+library.forEach(prepare)
+const bank=()=>library.find(isBank)
+function choose(f,i){
+ const s={...slot(),src:f.id,mode:f.qs.length>30?'Random sample':'Original order'}
+ if(isBank(f))s.group=i?'P2':'P1'
+ slots[i]=s
+ if(i===0&&isBank(f)&&(!slots[1].src||isBank(source(slots[1]))))choose(f,1)
+}
+if(bank())choose(bank(),0)
+function bankPanel(f,s,i){
+ const groups=dual?[i?'P2':'P1']:Object.keys(sections)
+ return `<div class="bank"><div class="row"><b>October 2026 question bank</b>${btn('Notes · '+f.qs.filter(q=>q.issue).length,'notes '+f.id,'link')}</div>
+ <div class="groups">${groups.map(g=>btn(sections[g]+'<small>'+available(f,g).length+' available</small>','group '+i+' '+g,s.group===g?'picked':'')).join('')}</div>
+ <small>Each question has a key and a worked solution for review.</small></div>`
+}
+function notes(id){
+ const f=get(id),excluded=f.qs.filter(q=>q.issue)
+ show(`<div class="row"><h2>Bank notes</h2>${btn('Close','close')}</div><p>${f.qs.length-excluded.length} of ${f.qs.length} questions available. These ${excluded.length} entries are excluded from all sessions.</p>
+ ${Object.entries(sections).map(([g,t])=>{
+ const list=excluded.filter(q=>q.id.startsWith(g+'-'))
+ return '<h3>'+t+' · '+list.length+' excluded</h3>'+[...new Set(list.map(q=>q.issue))].map(issue=>'<p><b>'+esc(issue)+'</b><br>'+list.filter(q=>q.issue===issue).map(q=>esc(q.id)).join(', ')+'</p>').join('')
+ }).join('')}${btn('Close','close','primary')}`)
+}
 function pool(s){
+ if(isBank(source(s)))return available(source(s),s.group)
  let qs=source(s)?.qs||[]
  if(s.keyed)qs=qs.filter(q=>q.key)
  if(s.group==='All')return qs
@@ -57,10 +82,10 @@ ${range(24).map(i=>`<path d="M0 ${112+i} Q95 ${140-i} 200 ${69+i*3} T410 ${94+i*
 ${range(22).map(i=>`<path d="M0 ${108+i*2} C155 ${65+i*4} 236 ${190-i} 370 ${102+i*2} S504 ${68+i*4} 580 ${92+i*2}" fill="none" stroke="#247c70" stroke-width="1"/>`).join('')}
 <path d="M271 33q6 0 10 6q2-7 10-9m8 19q5 0 8 4q2-5 7-6" fill="none" stroke="#174e47" stroke-width="2"/><rect width="570" height="160" fill="url(#mist)"/></svg>`
 function shell(tab,title,sub,body){
- view=tab;document.body.className=''
+ view=tab;document.body.className=localStorage.velaTheme==='dark'?'dark':''
  main.innerHTML=`<header><nav><strong><svg viewBox="0 0 36 36" width="36"><path fill="#12816d" d="M1 5h10l8 18L28 1h7L21 34h-6z"/><path fill="#65bca6" d="M14 5h10l-5 12z"/></svg>Vela</strong>
  ${[['home','add','New session'],['library','stack','Library'],['stats','chart','Performance']].map(([k,i,t])=>btn(icon(i)+t,k,k===tab?'current':'')).join('')}
- <small>${icon('lock')} Stored locally</small></nav></header>
+ <small>${icon('lock')} Stored locally</small>${btn(document.body.classList.contains('dark')?'☀ Light mode':'☾ Dark mode','theme','theme')}</nav></header>
  <section><div class="hero"><div><h1>${title}</h1><p>${sub}</p></div>${landscape}</div>${body}</section>`
 }
 function options(items,value){return items.map(([v,t])=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(t)}</option>`).join('')}
@@ -68,17 +93,17 @@ const input=(i,key,value,min,max)=>`<input type="number" min="${min}" max="${max
 function setup(s,i){
  let file=source(s),n=pool(s).length
  let select=(key,items)=>`<select data-i="${i}" data-k="${key}">${options(items,s[key])}</select>`
- return `<article><div class="row"><h2>${icon('paper')} Paper ${i+1}</h2>${file?btn('Change PDF','change '+i,'link'):library.length?select('src',[['','Choose from library'],...library.map(f=>[f.id,f.name])]):''}</div>
- ${file?`<div class="file"><b>${esc(file.name)}</b><small>${file.qs.length} questions · ${file.qs.filter(q=>q.key).length} answers detected</small><div>${btn('Check pages','pages '+file.id,'link')} · ${btn('Mark scheme','key '+file.id,'link')}</div></div>`:
- `<label class="drop" data-drop="${i}"><input hidden type="file" accept=".pdf" data-file="${i}"><span>${icon('upload')}</span><b>Drop your paper here or <u>browse</u></b><small>PDF paper or question bank</small></label>`}
- ${file?.qs.some(q=>q.id.startsWith('P1-'))?`<label>Section${select('group',[['All','All sections'],['P1','Paper 1'],['P2','Paper 2'],['A','Additional practice']])}</label>`:''}
- ${file&&file.qs.some(q=>!q.key)&&s.mode==='Random sample'?`<label><input type="checkbox" data-i="${i}" data-k="keyed" ${s.keyed?'checked':''}> Only sample questions with an answer key</label>`:''}
+ return `<article><div class="row"><h2>${icon('paper')} ${isBank(file)&&!dual?'Question source':'Paper '+(i+1)}</h2>${file?btn('Change PDF','change '+i,'link'):library.length?select('src',[['','Choose from library'],...library.map(f=>[f.id,f.name])]):''}</div>
+ ${isBank(file)?bankPanel(file,s,i):file?`<div class="file"><b>${esc(file.name)}</b><small>${file.qs.length} questions · ${file.qs.filter(q=>q.key).length} answers detected</small><div>${btn('Check pages','pages '+file.id,'link')} · ${btn('Mark scheme','key '+file.id,'link')}</div></div>`:
+ `<label class="drop" data-drop="${i}"><input hidden type="file" accept=".pdf" data-file="${i}"><span>${icon('upload')}</span><b>Drop your paper here or <u>browse</u></b><small>October 2026 question bank or another PDF</small></label>`}
+ ${!isBank(file)&&file?.qs.some(q=>q.id.startsWith('P1-'))?`<label>Section${select('group',[['All','All sections'],['P1','Paper 1'],['P2','Paper 2'],['A','Additional practice']])}</label>`:''}
+ ${!isBank(file)&&file&&file.qs.some(q=>!q.key)&&s.mode==='Random sample'?`<label><input type="checkbox" data-i="${i}" data-k="keyed" ${s.keyed?'checked':''}> Only sample questions with an answer key</label>`:''}
  <div class="fields"><label>Question order${select('mode',['Original order','Shuffle all','Random sample','Custom selection'].map(v=>[v,v]))}</label>
  ${s.mode==='Custom selection'?`<label>Positions in section<input placeholder="1-5, 8, 10" data-i="${i}" data-k="custom" value="${esc(s.custom)}"></label>`:`<label>Questions${s.mode==='Random sample'?input(i,'count',s.count,1,n||9999):'<output>'+(file?n:'All')+'</output>'}</label>`}
  ${timed?`<label>Time (min)${input(i,'minutes',s.minutes,1,999)}</label>`:''}</div></article>`
 }
 function home(){
- shell('home','New session','Set up your papers and choose your pace.',`
+ shell('home',isBank(source(slots[0]))?'Question bank':'New session',isBank(source(slots[0]))?'October 2026 · Choose a paper or sit both back to back.':'Import the October 2026 bank or choose your own PDF.',`
  <div class="layout"><div><article><h2>Session format</h2><div class="formats">${['Single paper','Two papers'].map((t,i)=>btn(icon(i?'stack':'paper')+'<span><b>'+t+'</b><small>'+(i?'2-minute break between papers':'One continuous sitting')+'</small></span><i></i>','format '+i,dual===!!i?'chosen':'')).join('')}</div></article>
  ${active().map(setup).join('')}</div><aside><article><h2>Session summary</h2>
  <div class="switch">${btn(icon('clock')+'Timed','timed',timed?'on':'')}${btn('∞ &nbsp; Untimed','free',!timed?'on':'')}</div>
@@ -94,7 +119,7 @@ function summary(){
 }
 function shelf(){
  shell('library','Library','Papers and answer keys saved in this browser.',`<article><div class="row"><h2>My papers (${library.length})</h2><label class="primary">Import PDF<input hidden type="file" accept=".pdf" data-file="-1"></label></div>
- ${library.map(f=>`<div class="entry"><b>${esc(f.name)}</b><small>${f.qs.length} questions · ${f.qs.filter(q=>q.key).length} answers</small><div>${btn('Use paper','use '+f.id)}${btn('Check pages','pages '+f.id)}${btn('Mark scheme','key '+f.id)}${btn('Remove','remove '+f.id)}</div></div>`).join('')||'<p>Import a question bank or a paper to reuse it here.</p>'}</article>`)
+ ${library.map(f=>isBank(f)?`<div class="entry"><b>October 2026 question bank</b><small>${Object.entries(sections).map(([g,t])=>t+' · '+available(f,g).length).join('   /   ')}</small>${btn('Use bank','use '+f.id)}${btn('Notes','notes '+f.id)}${btn('Remove','remove '+f.id)}</div>`:`<div class="entry"><b>${esc(f.name)}</b><small>${f.qs.length} questions · ${f.qs.filter(q=>q.key).length} answers</small><div>${btn('Use paper','use '+f.id)}${btn('Check pages','pages '+f.id)}${btn('Mark scheme','key '+f.id)}${btn('Remove','remove '+f.id)}</div></div>`).join('')||'<p>Import a question bank or a paper to reuse it here.</p>'}</article>`)
 }
 const refresh=()=>view==='library'?shelf():home()
 async function persist(){await data('library',library);close();refresh()}
@@ -107,7 +132,8 @@ async function upload(file,i){
  if(guess)qs=rows.map((_,j)=>({id:String(j+1),p:j+1,end:j+1,key:''}))
  const f={name:file.name,id:crypto.randomUUID(),qs,total:rows.length,guess}
  await data(f.id,file);library.push(f)
- if(i>=0)slots[i]={...slot(),src:f.id,mode:qs.length>30?'Random sample':'Original order'}
+ prepare(f)
+ if(i>=0||isBank(f))choose(f,Math.max(i,0))
  await persist()
  if(guess)pages(f.id)
  }catch(e){warn(e)}
@@ -192,7 +218,7 @@ async function start(demo=false){
  }
  if(s.mode==='Random sample')qs=qs.slice(0,s.count)
  }
- return {name:f.name,src:f.id,limit:timed?s.minutes*60000:0,qs:structuredClone(qs)}
+ return {name:isBank(f)?'October 2026 · '+sections[s.group]:f.name,src:f.id,limit:timed?s.minutes*60000:0,qs:structuredClone(qs)}
  })
  show('<h2>Preparing papers…</h2>')
  for(const p of papers)if(p.src)await documentFor(p.src)
@@ -263,7 +289,7 @@ async function draw(p,q,box){
  let marks
  for(let n=q.p;n<=q.end;n++)marks=await paint(doc,n,content,full)
  box.replaceChildren(content)
- if(marks&&q.p===q.end&&box.id==='page'&&box.isConnected){
+ if(marks&&(!q.options||marks.length===q.options)&&q.p===q.end&&box.id==='page'&&box.isConnected){
  content.className='annotated'
  content.append($('#choices'))
  $('#choices').marks=marks
@@ -274,7 +300,7 @@ async function draw(p,q,box){
 function choices(){
  const q=question(),demo=examples[q.example],marks=$('#choices').marks
  $('#choices').className=demo?'vertical':''
- $('#choices').innerHTML=letters.slice(0,demo?demo[1].length:8).split('').map((l,i)=>`<button role="radio" aria-checked="${q.a===l}" data-act="answer ${l}" class="${q.cross?.includes(l)?'cross':''}"><i></i>${demo?demo[1][i]:l}</button>`).join('')+
+ $('#choices').innerHTML=letters.slice(0,demo?demo[1].length:(q.options||8)).split('').map((l,i)=>`<button role="radio" aria-checked="${q.a===l}" data-act="answer ${l}" class="${q.cross?.includes(l)?'cross':''}"><i></i>${demo?demo[1][i]:l}</button>`).join('')+
  (demo?'':'<small>Right-click to strike through · Select again to clear</small>')
  if(marks){
  $('#choices').className='overlay'
@@ -321,7 +347,13 @@ function graph(values,labels,unit){
 }
 function stats(){
  let recent=history.slice(0,12).reverse(),graded=recent.filter(r=>all(r).some(q=>q.key))
+ const attempts=history.flatMap(all).filter(q=>q.key)
+ const bySection=Object.entries(sections).map(([g,title])=>{
+ const qs=attempts.filter(q=>q.id.startsWith(g+'-'))
+ return qs.length?`<tr><td>${title}</td><td>${score(qs)}</td><td>${time(qs.reduce((sum,q)=>sum+(q.ms||0),0)/qs.length)}</td></tr>`:''
+ }).join('')
  shell('stats','Performance','Your completed sessions, in this browser.',history.length?`
+ ${bySection?`<article><h2>Bank performance</h2><table><thead><tr><th>Section</th><th>Correct / graded</th><th>Average time</th></tr></thead><tbody>${bySection}</tbody></table></article>`:''}
  <div class="charts"><article><h2>Score over time</h2>${graded.length?graph(graded.map(r=>{let m=all(r).filter(q=>q.key);return Math.round(100*m.filter(q=>q.key===q.a).length/m.length)}),graded.map(r=>'#'+(history.length-history.indexOf(r))),v=>v+'%'):'<p>Add a mark scheme to see scores.</p>'}</article>
  <article><h2>Average time per question</h2>${graph(recent.map(r=>all(r).reduce((a,q)=>a+(q.ms||0),0)/all(r).length),recent.map(r=>'#'+(history.length-history.indexOf(r))),time)}</article></div>
  <article><h2>Session history</h2>${history.map((r,i)=>`<div class="entry"><b>#${history.length-i} · ${date(r)} · ${score(all(r))}</b><small>${r.papers.map(p=>esc(p.name)).join(' + ')}</small>${btn('View results','result '+i,'link')}${btn(r.papers.length>1?'Delete session':'Delete paper','askDelete '+i,'link')}</div>`).join('')}</article>`:'<article><h2>No sessions yet</h2><p>Complete a paper to see your scores and timing graphs here.</p>'+btn('New session','home','primary')+'</article>')
@@ -333,7 +365,8 @@ function results(r){
  <p>${all(r).filter(q=>q.key).length} of ${all(r).length} questions have a key. Only keyed questions count towards the score.</p></article>
  ${r.papers.map((p,j)=>`<article><h2>Paper ${j+1} · ${score(p.qs)}</h2><p>${esc(p.name)} · ${time(p.elapsed)} elapsed</p>
  ${!r.demo?btn('Delete paper','askDelete '+history.indexOf(r)+' '+j,'link'):''}<h3>Time per question</h3>${graph(p.qs.map(q=>q.ms||0),p.qs.map((_,i)=>'Q'+(i+1)),time)}
- <table><thead><tr><th>Question</th><th>Source</th><th>Answer</th><th>Key</th><th>Time</th></tr></thead>
+ <p>Choose a question below to review your answer${isBank(get(p.src))?' and the worked solution':''}.</p>
+ <table><thead><tr><th>Question</th><th>Source</th><th>Answer</th><th>Correct answer</th><th>Time</th></tr></thead>
  <tbody>${p.qs.map((q,i)=>`<tr><td>${!p.src||get(p.src)?btn('Q'+(i+1),'inspect '+j+' '+i,'link'):'Q'+(i+1)}${q.flag?' ⚑':''}</td><td>${esc(q.id)}</td><td class="${q.key?q.key===q.a?'good':'bad':''}">${q.a||'—'}</td><td>${q.key||'—'}</td><td>${time(q.ms||0)}</td></tr>`).join('')}</tbody></table></article>`).join('')}`)
 }
 function askDelete(i,j){
@@ -354,8 +387,14 @@ async function erase(i,j){
 const actions={
  askDelete,erase,
  home,library:shelf,stats,close,pages,key,savePages,saveKey,
- format:i=>{dual=!!+i;home()},timed:()=>{timed=true;home()},free:()=>{timed=false;home()},
- use:id=>{slots[0]={...slot(),src:id};home()},change:i=>{slots[i]=slot();home()},
+ notes,theme:()=>{
+ const dark=document.body.classList.toggle('dark')
+ localStorage.velaTheme=dark?'dark':'light'
+ $('.theme').textContent=dark?'☀ Light mode':'☾ Dark mode'
+ },
+ group:(i,g)=>{slots[i].group=g;slots[i].custom='';slots[i].count=Math.min(slots[i].count,pool(slots[i]).length);home()},
+ format:i=>{dual=!!+i;if(dual&&isBank(source(slots[0]))){slots[0].group='P1';if(!slots[1].src)choose(source(slots[0]),1)}home()},timed:()=>{timed=true;home()},free:()=>{timed=false;home()},
+ use:id=>{choose(get(id),0);home()},change:i=>{slots[i]=slot();home()},
  remove:async id=>{
  if(!confirm('Remove this paper? Scores will remain, but you will lose its question previews.'))return
  library=library.filter(f=>f.id!==id);slots=slots.map(s=>s.src===id?slot():s)
@@ -369,9 +408,10 @@ const actions={
  reset:()=>$('#page').style.zoom=zoom=1,full:()=>{full=!full;exam()},
  screen:()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen(),
  result:i=>results(history[i]),inspect:(j,i)=>{
- let p=review.papers[j],q=p.qs[i]
- show('<h2>Question '+(+i+1)+'</h2><div id="inspect"></div><p>Answer '+(q.a||'—')+' · Key '+(q.key||'—')+'</p>'+btn('Close','close'))
+ let p=review.papers[j],q=p.qs[i],original=get(p.src)?.qs.find(x=>x.id===q.id)
+ show('<div class="row"><h2>Question '+(+i+1)+' · '+esc(q.id)+'</h2>'+btn('Close','close')+'</div><p>Your answer <b>'+(q.a||'Unanswered')+'</b> · Correct answer <b>'+(q.key||original?.key||'Unknown')+'</b></p><div id="inspect"></div>'+(original?.solution?'<h3>Worked solution</h3><div id="solution"></div>':'')+btn('Close','close'))
  draw(p,q,$('#inspect'))
+ if(original?.solution)draw(p,{p:original.solution,end:original.solution},$('#solution'))
  }
 }
 document.onclick=async e=>{
@@ -383,7 +423,7 @@ document.oninput=e=>{
  let t=e.target,{i,k}=t.dataset
  if(!k)return
  let s=slots[i];s[k]=t.type==='number'?Number(t.value):t.value
- if(k==='src'){s.group='All';s.mode=source(s)?.qs.length>30?'Random sample':'Original order'}
+ if(k==='src'&&source(s)){choose(source(s),+i);home();return}
  if(t.type==='checkbox'){s.keyed=t.checked;summary();return}
  if(t.tagName==='SELECT'){if(k==='mode'||k==='src')s.keyed=false;s.count=Math.min(pool(s).length||20,20);home()}else summary()
 }
@@ -394,7 +434,7 @@ modal.oncancel=e=>{if(run){e.preventDefault();go(run.i)}else if($('#status')&&!$
 document.onkeydown=e=>{
  if(view!=='exam'||modal.open||e.repeat||e.ctrlKey||e.metaKey||e.target.tagName==='SELECT')return
  let k=e.key.toUpperCase()
- if(!e.altKey&&/^[A-H]$/.test(k))return answer(k)
+ if(!e.altKey&&/^[A-I]$/.test(k))return answer(k)
  let fn=({ARROWLEFT:'prev',ARROWRIGHT:'next',N:'next',P:'prev',V:'nav',F:'flag',E:'end'})[k]
  if(fn){e.preventDefault();if(fn==='next'&&run.i===paper().qs.length-1)fn='nav';actions[fn]()}
 }

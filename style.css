@@ -4,3 +4,26 @@
 @media(max-width:660px){nav{height:auto;flex-wrap:wrap}nav strong{width:100%;margin:10px 0}nav button{font-size:13px;padding:9px 5px}nav .icon{display:none}h1{font-size:38px}.land{display:none}.formats{display:grid}.fields{flex-wrap:wrap}.fields label:first-child{flex-basis:100%}article{padding:16px;overflow:auto}.blue{font-size:14px;gap:10px}.blue div{font-size:12px;min-width:150px}.toolbar,footer{font-size:12px;overflow:auto}.exam main button,.toolbar select{padding:3px 5px}.exam main .icon{display:none}.work{padding:14px}table{font-size:13px}td,th{padding:4px}.toolbar select{max-width:100px}}
 .annotated{position:relative;width:fit-content;max-width:100%}#choices.overlay{margin:0;position:absolute;inset:0;pointer-events:none}#choices.overlay button{position:absolute;transform:translateY(-50%);pointer-events:auto;width:100%;height:28px;padding:0;border-radius:5px}#choices.overlay button:hover{background:#2471ad12}#choices.overlay button.cross:after{content:"";width:90%;border-bottom:2px solid currentColor}#choices.overlay [aria-checked=true] i{background:#246ba6;border-color:#246ba6}.night #choices i{background:#777}.night #choices [aria-checked=true] i{background:#30a6ff}
 
+
+.bank{margin-top:12px}
+.bank .row{font-size:14px;color:var(--muted)}
+.groups{display:flex;gap:10px;margin:7px 0 12px}
+.groups button{flex:1;padding:15px 6px;border:1px solid var(--line);border-radius:10px}
+.groups small{display:block;font-size:13px;margin-top:4px}
+.groups .picked{border-color:var(--green);color:var(--green);background:#edf9f5;box-shadow:inset 0 0 0 .5px var(--green)}
+nav .theme{height:auto;border:1px solid var(--line);border-radius:9px;padding:8px 12px;font-size:14px}
+#solution,#inspect{background:white;margin:14px 0;padding:12px;border-radius:7px}
+#solution canvas,#inspect canvas{display:block}
+.dark{color-scheme:dark;--green:#68dcc1;--line:#334745;--muted:#adbfbb;color:#ebf4f2;background:#101a1c}
+.dark :is(header,article,dialog){background:#192628;color:inherit}
+.dark #mist stop{stop-color:#101a1c}
+.dark .land path:last-of-type{stroke:#a5dfcf}
+.dark :is(.drop,.file,select,input:not([type=file]),textarea,output,.switch){background:#111e20;color:inherit;border-color:#405a55}
+.dark :is(button:hover,.formats .chosen,.groups .picked,.switch .on,.drop:hover){background:#203d39;color:var(--green)}
+.dark .primary{color:#10231f;background:#68dcc1}
+.dark .primary:hover{background:#95eddb;color:#10231f}
+.dark .good{color:#70e7bc}.dark .bad{color:#ff9689}
+.dark .formats i{background:#172123}.dark .chosen i{background:#6ae0c5;box-shadow:inset 0 0 0 3px #213736}
+.dark dialog::backdrop{background:#0009}
+@media(max-width:800px){nav{position:relative}nav .theme{position:absolute;right:0;top:10px}.groups{gap:5px}.groups button{font-size:13px}.groups small{font-size:11px}}
+@media(min-width:661px) and (max-width:800px){nav .theme{position:static;margin-left:auto}}

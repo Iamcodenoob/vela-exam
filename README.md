@@ -12,7 +12,15 @@ An independent, browser-based exam simulator. All assets are local, including Mo
 
 For local use, run `python -m http.server 8765 --bind 127.0.0.1` from this folder and open http://127.0.0.1:8765/. Opening index.html directly from disk will block JavaScript modules in most browsers.
 
-## Paper setup
+## October 2026 question bank
+
+Import your own 1,130-page typeset PDF once. Vela recognises a saved copy on the next visit. The default is 20 random questions from Paper 1 in 75 minutes. Single sessions can also use Paper 2 or Additional practice. Two-paper sessions use the two main sections in order.
+
+The bank includes 249 eligible Paper 1 questions, 122 Paper 2 questions and 75 additional questions. Notes lists excluded entries by ID and reason. Question positions for custom selections refer to the filtered section. After submitting, select a question in the results table to see the correct choice and worked solution. Keep the PDF in your library to retain solution previews.
+
+Dark mode applies to the dashboard only. The exam has its own colour settings.
+
+## Other paper setup
 
 - Drop in a PDF. Large banks default to a random selection of 20 without replacement. Select a section if available. For a fully marked random paper, enable the answer key filter.
 - For two papers, choose Two papers and set up each independently. Each timer is in minutes. The two-minute break begins when paper 1 ends and can be skipped.

@@ -34,6 +34,8 @@ export function keys(rows,table=false){
  for(const s of rows){
  const id=s.match(/^((?:P[12]|A)-\d+)\. Worked solution/i)
  if(id){
+ // A standalone ninth choice is distinct from Roman-numeral statements.
+ if(/\bAnswer:\s*I\s*$/.test(s)){map[id[1]]='I';continue}
  let letter=s.match(/\bAnswer(?:[:.]|\s)\s*([A-H])(?=[.:\s]|$)/)?.[1]||s.match(/\bAnswer.*?\((?:option )?([A-H])\)\.?\s*\d*$/)?.[1]
  letter ||= s.match(/\boption ([A-H])\./)?.[1]
  if(letter)map[id[1]]=letter
@@ -92,11 +94,11 @@ export async function paint(doc,n,box,full=false){
  c.style.width=c.width*.64+'px';box.append(c)
  if(full)return
  const items=(await page.getTextContent()).items
- const marks=items.filter(t=>/^[A-H]\.$/.test(t.str?.trim())).map(t=>{
+ const marks=items.filter(t=>/^[A-I]\.$/.test(t.str?.trim())).map(t=>{
  const [x,y]=view.convertToViewportPoint(t.transform[4],t.transform[5])
  return {letter:t.str.trim()[0],x:(x-left)/c.width,y:(y-top-t.height*.9)/c.height}
  })
- if(marks.length>=4&&marks.every((m,i)=>m.letter==='ABCDEFGH'[i]&&Math.abs(m.x-marks[0].x)*c.width<15&&(!i||m.y>marks[i-1].y)))return marks
+ if(marks.length>=4&&marks.every((m,i)=>m.letter==='ABCDEFGHI'[i]&&Math.abs(m.x-marks[0].x)*c.width<15&&(!i||m.y>marks[i-1].y)))return marks
 }
 
 

@@ -18,3 +18,24 @@ test('compact keys, inline answers and bank headings still work',()=>{
  assert.equal(detect(['Question 1 Example','Solutions Question 1 Correct answer: B'])[0].key,'B')
  assert.equal(detect(['P1-1. Example','Worked solutions','P1-1. Worked solution Answer: C'])[0].key,'C')
 })
+
+import {prepare,available} from './bank.js'
+test('bank sections stay separate and omit unsupported entries on older imports',()=>{
+ const qs=Object.entries({P1:258,P2:124,A:171}).flatMap(([g,count])=>
+ Array.from({length:count},(_,i)=>({id:g+'-'+(i+1),key:'A'})))
+ const f={total:1130,qs}
+ for(const i of [15,26,240])qs[i].key=''
+ prepare(f)
+ assert.equal(qs[15].key,'I')
+ assert.equal(qs[15].options,9)
+ assert.equal(qs[240].key,'C')
+ assert.equal(qs[258].solution,822)
+ assert.equal(qs[552].solution,1116)
+ for(const [g,n] of Object.entries({P1:249,P2:122,A:75})){
+ const pool=available(f,g)
+ assert.equal(pool.length,n)
+ assert(pool.every(q=>q.id.startsWith(g+'-')&&q.key&&!q.issue))
+ }
+ assert(qs[26].issue)
+ assert(qs[182].issue)
+})

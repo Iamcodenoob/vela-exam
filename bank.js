@@ -1,0 +1,40 @@
+// Number of visible answer choices by section and printed ID, indexed from 1.
+// Only layout metadata is stored here. PDF pages stay in the browser.
+const counts = {
+  "P1": "0686866666586855956688568758788655778656464866754678665666800004466788568604567656056676555766066666565666666566656456654556666565656555666656446665565565556555555665556554564655555555555566555555485565546655555565655655656564665545474866566555656565646766486",
+  "P2": "08658488458888688848475855464558408888486865688858585856688865858556888865588588556888588585568888855584768885656688665888478",
+  "A": "0580500040068500003000000500000000000004000050008885850455545506868565848845407600070476650900004000000000000000770000500048548848804764000000000040000000000076875555555055"
+}
+export const sections={P1:'Paper 1',P2:'Paper 2',A:'Additional practice'}
+const offset={P1:563,P2:821,A:945}
+// These solutions give a result or an ordinal instead of a single letter.
+// Match it to the corresponding printed choice in this edition.
+const matched={'P1-16':'I','P1-50':'E','P1-73':'E','P1-78':'C','P1-93':'E',
+ 'P1-128':'C','P1-241':'C','P2-16':'E','A-96':'C','A-159':'C','A-160':'D'}
+const issues={
+ 'P1-27':'Multiple parts with different answers.',
+ 'P2-10':'Multiple parts with different answers.',
+ 'P1-183':'The solution says none of the printed choices is correct.',
+ 'A-78':'The worked explanation is cut off and identifies a conflicting example.',
+ 'A-85':'The solution identifies more than one valid choice.',
+ 'A-89':'Two options give the same solution.'
+}
+export function isBank(f){
+ return f?.total===1130&&f.qs.length===553&&f.qs[0].id==='P1-1'&&f.qs[258].id==='P2-1'&&f.qs[382].id==='A-1'
+}
+export function prepare(f){
+ if(!isBank(f))return
+ for(const q of f.qs){
+ const [g,num]=q.id.split('-')
+ q.options=Number(counts[g]?.[num]||0)
+ q.solution=offset[g]+Number(num)
+ q.key ||= matched[q.id]||''
+ q.issue=issues[q.id]||(!q.options?'No complete set of labelled choices on the question page.':
+ !q.key?'No single answer could be matched to the choices.':
+ !'ABCDEFGHI'.slice(0,q.options).includes(q.key)?'The key points outside the printed choices.':'')
+ if(q.issue)q.key=''
+ }
+}
+export function available(f,g){
+ return f.qs.filter(q=>!q.issue&&q.key&&q.id.startsWith(g+'-'))
+}
