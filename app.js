@@ -144,19 +144,34 @@ function key(id){
  $('#answers').oninput=info;info()
  $('#mark').onchange=async e=>{
  try{
- let map=keys(await scan(e.target.files[0],s=>$('#status').textContent=s),true),found=0
- $('#answers').value=f.qs.map((q,j)=>{
+ const field=$('#answers'),status=$('#status'),save=modal.querySelector('.primary')
+ save.disabled=true;e.target.disabled=true
+ const progress=s=>status.textContent=s
+ const map=keys(await scan(e.target.files[0],progress),true)
+ let found=0
+ // Repair previously imported one-page-per-question fallbacks on save.
+ if(f.qs.length===f.total&&f.qs.every((q,i)=>q.p===i+1&&q.id===String(i+1))){
+ const parsed=detect(await scan(await data(id),progress))
+ if(parsed.length===f.total-1&&parsed.every((q,i)=>q.p===i+2&&map[q.id]))field.repaired=parsed
+ }
+ if(!field.isConnected)return
+ const qs=field.repaired||f.qs
+ field.parentElement.firstChild.textContent='Answers for '+qs.length+' questions'
+ field.value=qs.map((q,j)=>{
  let a=map[q.id]||(!q.id.includes('-')&&map[j+1])
  if(a)found++
  return a||q.key||'-'
  }).join(' ')
- $('#status').textContent=found+' matched. Unmatched answers kept.';info()
+ status.textContent=found+' of '+qs.length+' matched.'+(field.repaired?' Saving will exclude the cover page.':'')+(found<qs.length?' Unmatched answers kept.':'')
+ info();save.disabled=false;e.target.disabled=false
  }catch(e){warn(e)}
  }
 }
 async function saveKey(id){
  const f=get(id),a=$('#answers').value.toUpperCase().replace(/[\s,]/g,'').replaceAll('–','-')
- if(/[^A-H-]/.test(a)||a.length!==f.qs.length){$('#keyInfo').textContent='Enter exactly '+f.qs.length+' letters or dashes.';return}
+ const qs=$('#answers').repaired||f.qs
+ if(/[^A-H-]/.test(a)||a.length!==qs.length){$('#keyInfo').textContent='Enter exactly '+qs.length+' letters or dashes.';return}
+ if($('#answers').repaired){f.qs=qs;f.guess=false}
  f.qs.forEach((q,i)=>q.key=a[i]==='-'?'':a[i]);await persist()
 }
 const examples=[
@@ -309,7 +324,7 @@ function stats(){
  shell('stats','Performance','Your completed sessions, in this browser.',history.length?`
  <div class="charts"><article><h2>Score over time</h2>${graded.length?graph(graded.map(r=>{let m=all(r).filter(q=>q.key);return Math.round(100*m.filter(q=>q.key===q.a).length/m.length)}),graded.map(r=>'#'+(history.length-history.indexOf(r))),v=>v+'%'):'<p>Add a mark scheme to see scores.</p>'}</article>
  <article><h2>Average time per question</h2>${graph(recent.map(r=>all(r).reduce((a,q)=>a+(q.ms||0),0)/all(r).length),recent.map(r=>'#'+(history.length-history.indexOf(r))),time)}</article></div>
- <article><h2>Session history</h2>${history.map((r,i)=>`<div class="entry"><b>#${history.length-i} · ${date(r)} · ${score(all(r))}</b><small>${r.papers.map(p=>esc(p.name)).join(' + ')}</small>${btn('View results','result '+i,'link')}</div>`).join('')}</article>`:'<article><h2>No sessions yet</h2><p>Complete a paper to see your scores and timing graphs here.</p>'+btn('New session','home','primary')+'</article>')
+ <article><h2>Session history</h2>${history.map((r,i)=>`<div class="entry"><b>#${history.length-i} · ${date(r)} · ${score(all(r))}</b><small>${r.papers.map(p=>esc(p.name)).join(' + ')}</small>${btn('View results','result '+i,'link')}${btn(r.papers.length>1?'Delete session':'Delete paper','askDelete '+i,'link')}</div>`).join('')}</article>`:'<article><h2>No sessions yet</h2><p>Complete a paper to see your scores and timing graphs here.</p>'+btn('New session','home','primary')+'</article>')
 }
 function results(r){
  review=r
@@ -317,11 +332,27 @@ function results(r){
  <article><div class="row"><h2>Raw score · ${score(all(r))}</h2>${btn('New session','home','primary')}</div>
  <p>${all(r).filter(q=>q.key).length} of ${all(r).length} questions have a key. Only keyed questions count towards the score.</p></article>
  ${r.papers.map((p,j)=>`<article><h2>Paper ${j+1} · ${score(p.qs)}</h2><p>${esc(p.name)} · ${time(p.elapsed)} elapsed</p>
- <h3>Time per question</h3>${graph(p.qs.map(q=>q.ms||0),p.qs.map((_,i)=>'Q'+(i+1)),time)}
+ ${!r.demo?btn('Delete paper','askDelete '+history.indexOf(r)+' '+j,'link'):''}<h3>Time per question</h3>${graph(p.qs.map(q=>q.ms||0),p.qs.map((_,i)=>'Q'+(i+1)),time)}
  <table><thead><tr><th>Question</th><th>Source</th><th>Answer</th><th>Key</th><th>Time</th></tr></thead>
  <tbody>${p.qs.map((q,i)=>`<tr><td>${!p.src||get(p.src)?btn('Q'+(i+1),'inspect '+j+' '+i,'link'):'Q'+(i+1)}${q.flag?' ⚑':''}</td><td>${esc(q.id)}</td><td class="${q.key?q.key===q.a?'good':'bad':''}">${q.a||'—'}</td><td>${q.key||'—'}</td><td>${time(q.ms||0)}</td></tr>`).join('')}</tbody></table></article>`).join('')}`)
 }
+function askDelete(i,j){
+ const r=history[i],single=j!==undefined
+ const target=single?'paper '+(+j+1):'session'
+ const papers=single?[r.papers[j]]:r.papers
+ show(`<h2>Delete this ${target}?</h2><p>${date(r)} · ${papers.map(p=>esc(p.name)).join(' + ')}</p>
+ <p>This removes the selected results and updates your graphs. Library PDFs and other attempts stay saved. This cannot be undone.</p>
+ ${btn('Cancel','close')}${btn('Delete '+target,'erase '+i+(single?' '+j:''),'primary')}`)
+}
+async function erase(i,j){
+ const next=history.slice()
+ if(j===undefined||next[i].papers.length===1)next.splice(+i,1)
+ else next[i]={...next[i],papers:next[i].papers.filter((_,index)=>index!==+j)}
+ await data('history',next)
+ history=next;review=null;close();stats()
+}
 const actions={
+ askDelete,erase,
  home,library:shelf,stats,close,pages,key,savePages,saveKey,
  format:i=>{dual=!!+i;home()},timed:()=>{timed=true;home()},free:()=>{timed=false;home()},
  use:id=>{slots[0]={...slot(),src:id};home()},change:i=>{slots[i]=slot();home()},

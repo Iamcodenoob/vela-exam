@@ -17,6 +17,20 @@ export async function scan(file,status){
 }
 export function keys(rows,table=false){
  const map={}
+ // Keep the printed question number across continuation pages. A number
+ // just before "Answer:" in worked maths is usually the computed result.
+ if(table){
+ let current
+ const worked={}
+ for(const row of rows){
+ const heading=row.match(/^(?:\d+\s+)?Q(?:uestion)?\s*(\d+)\b/i)
+ if(heading)current=heading[1]
+ if(!current)continue
+ const answer=row.match(/\bAnswer\s*:\s*([A-H])\b/i)
+ if(answer)worked[current]=answer[1].toUpperCase()
+ }
+ if(Object.keys(worked).length&&rows.some(s=>/\bSolution\s*:/i.test(s)))return worked
+ }
  for(const s of rows){
  const id=s.match(/^((?:P[12]|A)-\d+)\. Worked solution/i)
  if(id){
@@ -33,6 +47,14 @@ export function keys(rows,table=false){
  return map
 }
 export function detect(rows){
+ // Some papers put the page number before the plain question number.
+ // Require a complete sequence after the cover before skipping it.
+ const numbered=rows.slice(1).map((row,i)=>{
+ const match=row.match(/^(\d+)\s+(\d+)\s+\S/)
+ if(+match?.[1]===i+2&&+match?.[2]===i+1)
+ return {id:match[2],p:i+2,end:i+2,key:''}
+ })
+ if(numbered.length>=2&&numbered.every(Boolean))return numbered
  let list=[],key=keys(rows),bank=false
  for(let i=0;i<rows.length;i++){
  let s=rows[i],m=s.match(/^((?:P[12]|A)-\d+)\./),q=s.match(/^(?:Question|Q)\s*(\d+)\b/i)
