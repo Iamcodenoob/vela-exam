@@ -1,5 +1,7 @@
 # Vela
 
+**Live site** — [https://iamcodenoob.github.io/vela-exam/](https://iamcodenoob.github.io/vela-exam/)
+
 An independent, browser-based exam simulator. All assets are local, including Mozilla PDF.js and its worker. The vendor folder contains its licenses. No build or account required.
 
 ## Publish on GitHub Pages
