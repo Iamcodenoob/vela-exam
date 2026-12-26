@@ -1,5 +1,5 @@
 import {open,scan,detect,keys,paint} from './pdf.js'
-import {isBank,prepare,available,sections} from './bank.js'
+import {isBank,prepare,available,sections,coverage,drawRandom} from './bank.js'
 const $=s=>document.querySelector(s), main=$('main'), modal=$('dialog')
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const letters='ABCDEFGHI', range=n=>Array.from({length:n},(_,i)=>i)
@@ -40,11 +40,25 @@ function choose(f,i){
  if(i===0&&isBank(f)&&(!slots[1].src||isBank(source(slots[1]))))choose(f,1)
 }
 if(bank())choose(bank(),0)
+function progress(f,qs){
+ return coverage(qs,history,p=>p.src===f.id||isBank(f)&&(
+ isBank(source(p))||p.name===f.name||p.name?.startsWith('October 2026 · ')||
+ /October.*2026.*Question.Bank/i.test(p.name)||p.qs.some(q=>q.solution&&q.options)
+ ))
+}
+function meter(f,g){
+ const {seen,total,round}=progress(f,available(f,g))
+ return `<small>${seen.size} / ${total} done</small><progress max="${total}" value="${seen.size}"></progress><small>Round ${round} · ${total-seen.size} left</small>`
+}
+function coveragePanel(){
+ const f=bank()
+ return f?`<article><h2>Question bank progress</h2><div class="groups tracking">${Object.entries(sections).map(([g,title])=>'<div><b>'+title+'</b>'+meter(f,g)+'</div>').join('')}</div><small>Counts unique questions in submitted papers, including unanswered ones. Each section starts a new round after you finish it.</small></article>`:''
+}
 function bankPanel(f,s,i){
  const groups=dual?[i?'P2':'P1']:Object.keys(sections)
  return `<div class="bank"><div class="row"><b>October 2026 question bank</b>${btn('Notes · '+f.qs.filter(q=>q.issue).length,'notes '+f.id,'link')}</div>
- <div class="groups">${groups.map(g=>btn(sections[g]+'<small>'+available(f,g).length+' available</small>','group '+i+' '+g,s.group===g?'picked':'')).join('')}</div>
- <small>Each question has a key and a worked solution for review.</small></div>`
+ <div class="groups">${groups.map(g=>btn(sections[g]+meter(f,g),'group '+i+' '+g,s.group===g?'picked':'')).join('')}</div>
+ <small>Random papers use unseen questions first. Submitted questions count even if left blank.</small></div>`
 }
 function notes(id){
  const f=get(id),excluded=f.qs.filter(q=>q.issue)
@@ -115,6 +129,12 @@ function summary(){
  let a=active(),n=a.reduce((t,s)=>t+selected(s).length,0),min=a.reduce((t,s)=>t+s.minutes,0)
  let ready=a.every(s=>selected(s).length&&(s.mode!=='Random sample'||s.count<=pool(s).length&&s.count>0&&Number.isInteger(s.count))&&(!timed||Number.isInteger(s.minutes)&&s.minutes>=1&&s.minutes<=999))
  $('#summary').innerHTML=`<dl><dt>Papers</dt><dd>${a.length}</dd><dt>Questions</dt><dd>${n||'—'}</dd>${dual?'<dt>Break</dt><dd>2 min</dd>':''}<dt>Total duration</dt><dd>${timed?min+(dual?2:0)+' min':'Untimed'}</dd></dl>
+ ${ready?a.map((s,i)=>{
+ if(s.mode!=='Random sample')return ''
+ const {total,seen,round}=progress(source(s),pool(s)),left=total-seen.size
+ if(s.count<=left)return ''
+ return '<p class="rollover">'+(dual?'Paper '+(i+1)+' · ':'')+(left?left+' remaining, then ':'')+(s.count-left)+' from round '+(round+1)+'.</p>'
+ }).join(''):''}
  <button class="primary wide" data-act="start" ${ready?'':'disabled'}>Start session ${icon('arrow')}</button>${!ready&&a.every(source)?'<small>Check the question selection and time.</small>':''}`
 }
 function shelf(){
@@ -212,11 +232,11 @@ async function documentFor(id){
 async function start(demo=false){
  const papers=demo?[{name:'Sample session',limit:timed?300000:0,qs:examples.map((a,i)=>({id:String(i+1),key:a[2],example:i}))}]:active().map(s=>{
  let f=source(s),qs=[...(s.mode==='Random sample'?pool(s):selected(s))]
- if(['Random sample','Shuffle all'].includes(s.mode)){
+ if(s.mode==='Random sample')qs=drawRandom(qs,s.count,progress(f,qs))
+ if(s.mode==='Shuffle all'){
  for(let i=qs.length-1;i>0;i--){
  let j=Math.floor(Math.random()*(i+1));[qs[i],qs[j]]=[qs[j],qs[i]]
  }
- if(s.mode==='Random sample')qs=qs.slice(0,s.count)
  }
  return {name:isBank(f)?'October 2026 · '+sections[s.group]:f.name,src:f.id,limit:timed?s.minutes*60000:0,qs:structuredClone(qs)}
  })
@@ -352,17 +372,18 @@ function stats(){
  const qs=attempts.filter(q=>q.id.startsWith(g+'-'))
  return qs.length?`<tr><td>${title}</td><td>${score(qs)}</td><td>${time(qs.reduce((sum,q)=>sum+(q.ms||0),0)/qs.length)}</td></tr>`:''
  }).join('')
- shell('stats','Performance','Your completed sessions, in this browser.',history.length?`
+ shell('stats','Performance','Your completed sessions, in this browser.',coveragePanel()+(history.length?`
  ${bySection?`<article><h2>Bank performance</h2><table><thead><tr><th>Section</th><th>Correct / graded</th><th>Average time</th></tr></thead><tbody>${bySection}</tbody></table></article>`:''}
  <div class="charts"><article><h2>Score over time</h2>${graded.length?graph(graded.map(r=>{let m=all(r).filter(q=>q.key);return Math.round(100*m.filter(q=>q.key===q.a).length/m.length)}),graded.map(r=>'#'+(history.length-history.indexOf(r))),v=>v+'%'):'<p>Add a mark scheme to see scores.</p>'}</article>
  <article><h2>Average time per question</h2>${graph(recent.map(r=>all(r).reduce((a,q)=>a+(q.ms||0),0)/all(r).length),recent.map(r=>'#'+(history.length-history.indexOf(r))),time)}</article></div>
- <article><h2>Session history</h2>${history.map((r,i)=>`<div class="entry"><b>#${history.length-i} · ${date(r)} · ${score(all(r))}</b><small>${r.papers.map(p=>esc(p.name)).join(' + ')}</small>${btn('View results','result '+i,'link')}${btn(r.papers.length>1?'Delete session':'Delete paper','askDelete '+i,'link')}</div>`).join('')}</article>`:'<article><h2>No sessions yet</h2><p>Complete a paper to see your scores and timing graphs here.</p>'+btn('New session','home','primary')+'</article>')
+ <article><h2>Session history</h2>${history.map((r,i)=>`<div class="entry"><b>#${history.length-i} · ${date(r)} · ${score(all(r))}</b><small>${r.papers.map(p=>esc(p.name)).join(' + ')}</small>${btn('View results','result '+i,'link')}${btn(r.papers.length>1?'Delete session':'Delete paper','askDelete '+i,'link')}</div>`).join('')}</article>`:'<article><h2>No sessions yet</h2><p>Complete a paper to see your scores and timing graphs here.</p>'+btn('New session','home','primary')+'</article>'))
 }
 function results(r){
  review=r
  shell('stats','Session results',date(r)+(r.demo?' · Sample session, excluded from history':''),`
  <article><div class="row"><h2>Raw score · ${score(all(r))}</h2>${btn('New session','home','primary')}</div>
  <p>${all(r).filter(q=>q.key).length} of ${all(r).length} questions have a key. Only keyed questions count towards the score.</p></article>
+ ${!r.demo&&r.papers.some(p=>isBank(source(p)))?coveragePanel():''}
  ${r.papers.map((p,j)=>`<article><h2>Paper ${j+1} · ${score(p.qs)}</h2><p>${esc(p.name)} · ${time(p.elapsed)} elapsed</p>
  ${!r.demo?btn('Delete paper','askDelete '+history.indexOf(r)+' '+j,'link'):''}<h3>Time per question</h3>${graph(p.qs.map(q=>q.ms||0),p.qs.map((_,i)=>'Q'+(i+1)),time)}
  <p>Choose a question below to review your answer${isBank(get(p.src))?' and the worked solution':''}.</p>
@@ -442,4 +463,3 @@ document.addEventListener('visibilitychange',()=>{if(run){run.last=Date.now();sa
 window.onpagehide=()=>{if(run){if(!run.rest)charge(Date.now());save()}}
 if(run){run.last=Date.now();run.rest?rest():exam()}else home()
 setInterval(tick,250)
-

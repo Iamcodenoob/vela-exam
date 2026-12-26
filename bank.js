@@ -38,3 +38,39 @@ export function prepare(f){
 export function available(f,g){
  return f.qs.filter(q=>!q.issue&&q.key&&q.id.startsWith(g+'-'))
 }
+
+// Replay in submission order. Saved IDs survive re-imports and older mixed
+// sessions. Removing a result also removes its contribution to progress.
+export function coverage(pool,history,belongs){
+ const eligible=new Set(pool.map(q=>q.id)),seen=new Set()
+ let round=1
+ for(let i=history.length-1;i>=0;i--){
+ for(const paper of history[i].papers){
+ if(!belongs(paper))continue
+ for(const {id} of paper.qs){
+ if(!eligible.has(id))continue
+ if(seen.size===eligible.size){seen.clear();round++}
+ seen.add(id)
+ }
+ }
+ }
+ return {round,seen,total:eligible.size}
+}
+
+function shuffled(items){
+ for(let i=items.length-1;i>0;i--){
+ const j=Math.floor(Math.random()*(i+1))
+ ;[items[i],items[j]]=[items[j],items[i]]
+ }
+ return items
+}
+
+export function drawRandom(pool,count,{seen}){
+ const fresh=pool.filter(q=>!seen.has(q.id))
+ const pick=shuffled(fresh).slice(0,count)
+ if(pick.length<count){
+ // Complete the round first. The new round cannot reuse any of the tail.
+ pick.push(...shuffled(pool.filter(q=>seen.has(q.id))).slice(0,count-pick.length))
+ }
+ return pick
+}

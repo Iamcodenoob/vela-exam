@@ -20,6 +20,8 @@ The bank includes 249 eligible Paper 1 questions, 122 Paper 2 questions and 75 a
 
 Dark mode applies to the dashboard only. The exam has its own colour settings.
 
+Random papers use unseen questions first. Each section tracks its own round using the submitted papers in this browser, including unanswered questions. If fewer questions remain than you requested, those appear first, followed by the start of another round. A question never appears twice in the same paper. Deleting a result recalculates progress from the remaining history. Original order, Shuffle all and Custom selection allow deliberate repeats.
+
 ## Other paper setup
 
 - Drop in a PDF. Large banks default to a random selection of 20 without replacement. Select a section if available. For a fully marked random paper, enable the answer key filter.

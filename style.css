@@ -27,3 +27,8 @@ nav .theme{height:auto;border:1px solid var(--line);border-radius:9px;padding:8p
 .dark dialog::backdrop{background:#0009}
 @media(max-width:800px){nav{position:relative}nav .theme{position:absolute;right:0;top:10px}.groups{gap:5px}.groups button{font-size:13px}.groups small{font-size:11px}}
 @media(min-width:661px) and (max-width:800px){nav .theme{position:static;margin-left:auto}}
+.groups progress{display:block;width:86%;height:7px;accent-color:var(--green);margin:9px auto}
+.tracking>div{flex:1;padding:12px 0;min-width:0}
+.tracking progress{margin-left:0}
+.rollover{font-size:14px;color:var(--green)}
+@media(max-width:520px){.tracking{display:block}.tracking>div{padding:6px 0}.tracking progress{width:100%}}

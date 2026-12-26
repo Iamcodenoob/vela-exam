@@ -39,3 +39,33 @@ test('bank sections stay separate and omit unsupported entries on older imports'
  assert(qs[26].issue)
  assert(qs[182].issue)
 })
+
+import {coverage,drawRandom} from './bank.js'
+
+test('random papers exhaust each section across multiple rounds without duplicates',()=>{
+ for(const size of [249,122,75,20,21]){
+ const pool=Array.from({length:size},(_,i)=>({id:'P1-'+(i+1)}))
+ const history=[],seen=new Set()
+ for(let n=0;n<36;n++){
+ const state=coverage(pool,history,()=>true)
+ assert.equal(state.seen.size,seen.size)
+ const qs=drawRandom(pool,20,state)
+ assert.equal(new Set(qs.map(q=>q.id)).size,20)
+ for(const q of qs){
+ if(seen.size===size)seen.clear()
+ assert(!seen.has(q.id))
+ seen.add(q.id)
+ }
+ history.unshift({papers:[{qs}]})
+ }
+ }
+})
+test('coverage respects previous mixed attempts, duplicate IDs, deletion and unrelated papers',()=>{
+ const pool=['P1-1','P1-2','P1-3'].map(id=>({id}))
+ const history=[{papers:[{src:1,qs:[pool[0],pool[0],{id:'P2-1'}]},{src:2,qs:[pool[1]]}]}]
+ const state=()=>coverage(pool,history,p=>p.src===1)
+ assert.deepEqual([...state().seen],['P1-1'])
+ assert.deepEqual(drawRandom(pool,3,state()).at(-1),pool[0])
+ history.pop()
+ assert.equal(state().seen.size,0)
+})
