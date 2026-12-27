@@ -80,21 +80,30 @@ export function pendingRows(rows){
 
 // Replay in submission order. Saved IDs survive re-imports and older mixed
 // sessions. Removing a result also removes its contribution to progress.
-export function coverage(pool,history,belongs,since=0){
- const eligible=new Set(pool.map(q=>q.id)),seen=new Set()
+export function coverage(pool,history,belongs,since=0,paused=[]){
+ const eligible=new Set(pool.map(q=>q.id)),seen=new Set(),skipped=new Set(),held=new Set()
  let round=1
  for(let i=history.length-1;i>=0;i--){
  if(history[i].date<=since)continue
  for(const paper of history[i].papers){
  if(!belongs(paper))continue
  for(const {id,a} of paper.qs){
- if(!a||!eligible.has(id))continue
- if(seen.size===eligible.size){seen.clear();round++}
+ if(!eligible.has(id))continue
+ if(!a){if(!seen.has(id))skipped.add(id);continue}
+ if(seen.size===eligible.size){seen.clear();skipped.clear();round++}
+ skipped.delete(id)
  seen.add(id)
  }
  }
  }
- return {round,seen,total:eligible.size}
+ for(const session of paused)for(const p of session.papers){
+ if(belongs(p))for(const {id} of p.qs)if(eligible.has(id))held.add(id)
+ }
+ const total=eligible.size
+ const remaining=pool.filter(q=>!held.has(q.id)&&!seen.has(q.id)).length
+ // A held, unfinished question prevents the current round from closing.
+ const capacity=remaining<total-seen.size?remaining:total-held.size
+ return {round,seen,total,skipped,held,remaining,capacity}
 }
 
 function shuffled(items){
@@ -105,9 +114,12 @@ function shuffled(items){
  return items
 }
 
-export function drawRandom(pool,count,{seen}){
+export function drawRandom(pool,count,{seen,skipped=new Set(),held=new Set(),capacity=pool.length}){
+ pool=pool.filter(q=>!held.has(q.id))
+ count=Math.min(count,capacity)
  const fresh=pool.filter(q=>!seen.has(q.id))
- const pick=shuffled(fresh).slice(0,count)
+ const pick=shuffled(fresh.filter(q=>!skipped.has(q.id))).slice(0,count)
+ if(pick.length<count)pick.push(...shuffled(fresh.filter(q=>skipped.has(q.id))).slice(0,count-pick.length))
  if(pick.length<count){
  // Complete the round first. The new round cannot reuse any of the tail.
  pick.push(...shuffled(pool.filter(q=>seen.has(q.id))).slice(0,count-pick.length))

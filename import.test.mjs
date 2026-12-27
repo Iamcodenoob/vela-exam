@@ -108,3 +108,15 @@ test('retry list clears on correct answers, tracks later mistakes and deduplicat
  assert.deepEqual(pendingRows(rows),[rows[1],rows[2]])
  assert.deepEqual(pendingRows([row('P1-95','Correct'),row('P1-247','Correct'),...rows]),[])
 })
+
+test('Paper 2 counts reasoning IDs across sources and holds back paused and skipped items',()=>{
+ const f={qs:['P1-1','P2-1','P2-2','P2-3','P2-4','P2-5','A-96','A-112'].map(id=>({id,key:'A'}))}
+ const history=[{date:10,papers:[{qs:[{id:'P2-1',a:'B'},{id:'A-96',a:'C'},{id:'P2-2'},{id:'A-112',a:'A'}]}]}]
+ const paused=[{papers:[{qs:[{id:'P2-3',a:'D'},{id:'P2-4'}]}]}]
+ const pool=available(f,'P2')
+ const state=coverage(pool,history,()=>true,0,paused)
+ assert.equal(state.seen.size,2)
+ assert.equal(state.capacity,2)
+ assert.equal(coverage(available(f,'Only2'),history,()=>true).seen.size,1)
+ assert.deepEqual(drawRandom(pool,4,state).map(q=>q.id),['P2-5','P2-2'])
+})

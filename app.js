@@ -1,6 +1,6 @@
 import {open,scan,detect,keys,paint} from './pdf.js?v=7940945'
 import {account,finalizeTiming,shown,breakdown} from './timing.js?v=clock1'
-import {isBank,prepare,available,sections,sources,paperFor,coverage,drawRandom,mixes,questionLog,pendingRows} from './bank.js?v=retry1'
+import {isBank,prepare,available,sections,sources,paperFor,coverage,drawRandom,mixes,questionLog,pendingRows} from './bank.js?v=progress2'
 const $=s=>document.querySelector(s), main=$('main'), modal=$('dialog')
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const letters='ABCDEFGHI', range=n=>Array.from({length:n},(_,i)=>i)
@@ -27,6 +27,32 @@ function data(id,v){
  tx.oncomplete=()=>ok(r.result);tx.onabort=()=>no(tx.error)
  })
 }
+// Serialize changes across tabs. Reject stale edits rather than dropping newer sessions.
+function updateList(key,previous,next){
+ return new Promise((resolve,reject)=>{
+ const tx=db.transaction('data','readwrite'),store=tx.objectStore('data'),request=store.get(key)
+ let saved
+ request.onsuccess=()=>{
+ const current=request.result||[]
+ if(previous&&JSON.stringify(previous)!==JSON.stringify(current)){tx.abort();return}
+ saved=typeof next==='function'?next(current):next
+ store.put(saved,key)
+ }
+ tx.onabort=()=>reject(tx.error||new Error('Saved sessions changed in another tab. Refresh and try again.'))
+ tx.oncomplete=()=>{localStorage.velaUpdate=crypto.randomUUID();resolve(saved)}
+ })
+}
+async function latest(){
+ const [h,s]=await Promise.all([data('history'),data('pausedPapers')])
+ history=h||[];pausedPapers=s||[]
+}
+window.addEventListener('storage',async e=>{
+ if(!['velaUpdate','velaReset'].includes(e.key)||run||modal.open)return
+ if(view==='home'||view==='log'||view==='stats'&&!review){
+ await latest()
+ if(!run&&!modal.open){if(view==='home')home();else if(view==='log')log();else if(view==='stats'&&!review)stats()}
+ }
+})
 let library=await data('library')||[],history=await data('history')||[],run=JSON.parse(localStorage.velaRun||'null')
 let pausedPapers=await data('pausedPapers')||[]
 let dual=false,timed=true,docs={},view='home',zoom=1,full=false,scheme='',review=null
@@ -48,11 +74,13 @@ function bankPaper(p){
 }
 function progress(f,qs){
  return coverage(qs,history,p=>p.src===f.id||isBank(f)&&(bankPaper(p)||p.name===f.name),
- isBank(f)?Number(localStorage.velaReset||0):0)
+ isBank(f)?Number(localStorage.velaReset||0):0,pausedPapers)
 }
 function meter(f,g){
- const {seen,total,round}=progress(f,available(f,g))
- return `<small>${seen.size} / ${total} done</small><progress max="${total}" value="${seen.size}"></progress><small>Round ${round} · ${total-seen.size} left</small>`
+ const {seen,total,round,held,remaining}=progress(f,available(f,g))
+ const extra=[...seen].filter(id=>id.startsWith('A-')).length
+ const split=sections[g]?'<small>'+ (seen.size-extra)+' '+g+' IDs + '+extra+' A IDs</small>':''
+ return `<small>${seen.size} / ${total} done</small><progress max="${total}" value="${seen.size}"></progress><small>Round ${round} · ${total-seen.size} left</small>${split}${held.size?'<small>'+held.size+' in paused sessions · '+remaining+' available this round</small>':''}`
 }
 function coveragePanel(){
  const f=bank()
@@ -62,9 +90,9 @@ function bankPanel(f,s,i){
  const groups=dual?[i?'P2':'P1']:Object.keys(sections)
  return `<div class="bank"><div class="row"><b>October 2026 question bank</b>${btn('Notes · '+f.qs.filter(q=>q.issue).length,'notes '+f.id,'link')}</div>
  <div class="groups">${groups.map(g=>btn(sections[g]+meter(f,g),'group '+i+' '+g,s.group===g?'picked':'')).join('')}</div>
- ${dual?'':`<div class="mixes">${Object.entries(mixes).map(([g,label])=>btn(label+' · '+available(f,g).length,'group '+i+' '+g,s.group===g?'picked':'')).join('')}</div>`}
- <p class="mix-note">${sections[s.group]?'Paper presets include A questions matched by topic.':mixes[s.group]+' · '+meter(f,s.group)} </p>
- <small>Only submitted answers count. Skipped questions stay in the pool.</small>
+ ${dual?'':`<div class="mixes">${Object.entries(mixes).map(([g,label])=>btn(label+'<br><small>'+progress(f,available(f,g)).seen.size+' / '+available(f,g).length+' done</small>','group '+i+' '+g,s.group===g?'picked':'')).join('')}</div>`}
+ <p class="mix-note">${sections[s.group]?'Paper '+s.group[1]+' includes A questions matched by topic.'+(dual?'':' Choose '+s.group+' only for printed '+s.group+' IDs.'):mixes[s.group]+' · '+meter(f,s.group)} </p>
+ <small>Only submitted answers count. Random samples leave out paused papers and draw skipped questions last.</small>
  <div class="row">${btn('Open notebook','notebook','link')}${btn('Reset progress','resetBank','reset-button')}</div></div>`
 }
 function notes(id){
@@ -128,7 +156,7 @@ function savedPapers(){
  return `<article class="saved"><h2>${icon('clock')}Paused sessions</h2>${pausedPapers.map(s=>{
  const p=s.papers[s.p],elapsed=s.pausedAt-s.start
  return `<div class="entry row"><div><b>${esc(p.name)}</b>
- <small>Paper ${s.p+1} of ${s.papers.length} · Question ${s.i+1} of ${p.qs.length} · ${p.limit?time(p.limit-elapsed+999)+' left':time(elapsed)+' elapsed'}</small>
+ <small>Question ${s.i+1} of ${p.qs.length} · ${p.limit?time(p.limit-elapsed+999)+' left':time(elapsed)+' elapsed'}</small>
  <small>${p.qs.filter(q=>q.a).length} answered · ${new Date(s.pausedAt).toLocaleString()}</small></div>
  <div>${btn('Discard','discard '+s.id,'link')}${btn(icon('play')+'Resume paper','restore '+s.id,'primary')}</div></div>`
  }).join('')}</article>`
@@ -146,7 +174,9 @@ function home(){
 }
 function summary(){
  let a=active(),n=a.reduce((t,s)=>t+selected(s).length,0),min=a.reduce((t,s)=>t+s.minutes,0)
- let ready=a.every(s=>selected(s).length&&(s.mode!=='Random sample'||s.count<=pool(s).length&&s.count>0&&Number.isInteger(s.count))&&(!timed||Number.isInteger(s.minutes)&&s.minutes>=1&&s.minutes<=999))
+ const limits=a.map(s=>s.mode==='Random sample'&&source(s)?progress(source(s),pool(s)):null)
+ const blocked=limits.findIndex((l,i)=>l&&a[i].count>l.capacity&&l.held.size)
+ let ready=blocked<0&&a.every(s=>selected(s).length&&(s.mode!=='Random sample'||s.count<=pool(s).length&&s.count>0&&Number.isInteger(s.count))&&(!timed||Number.isInteger(s.minutes)&&s.minutes>=1&&s.minutes<=999))
  $('#summary').innerHTML=`<dl><dt>Papers</dt><dd>${a.length}</dd><dt>Questions</dt><dd>${n||'—'}</dd>${dual?'<dt>Break</dt><dd>2 min</dd>':''}<dt>Total duration</dt><dd>${timed?min+(dual?2:0)+' min':'Untimed'}</dd></dl>
  ${ready?a.map((s,i)=>{
  if(s.mode!=='Random sample')return ''
@@ -154,6 +184,7 @@ function summary(){
  if(s.count<=left)return ''
  return '<p class="rollover">'+(dual?'Paper '+(i+1)+' · ':'')+(left?left+' remaining, then ':'')+(s.count-left)+' from round '+(round+1)+'.</p>'
  }).join(''):''}
+ ${blocked>=0?'<p>Paused sessions reserve questions. '+(dual?'Paper '+(blocked+1)+' · ':'')+'Up to '+limits[blocked].capacity+' available. Reduce the count or finish a paused session.</p>':''}
  <button class="primary wide" data-act="start" ${ready?'':'disabled'}>Start session ${icon('arrow')}</button>${!ready&&a.every(source)?'<small>Check the question selection and time.</small>':''}`
 }
 function shelf(){
@@ -249,6 +280,10 @@ async function documentFor(id){
  return docs[id]
 }
 async function start(demo=false){
+ if(!demo){
+ await latest()
+ if(active().some(s=>s.mode==='Random sample'&&s.count>progress(source(s),pool(s)).capacity))return home()
+ }
  const papers=demo?[{name:'Sample session',limit:timed?300000:0,qs:examples.map((a,i)=>({id:String(i+1),key:a[2],example:i}))}]:active().map(s=>{
  let f=source(s),qs=[...(s.mode==='Random sample'?pool(s):selected(s))]
  if(s.mode==='Random sample')qs=drawRandom(qs,s.count,progress(f,qs))
@@ -294,7 +329,14 @@ function finish(now=Date.now()){
  paper().submittedAt=now
  if(run.papers.length>run.p+1){run.rest=now+120000;save();rest();return}
  let result={papers:run.papers,date:now,demo:run.demo}
- if(!run.demo){history.unshift(result);data('history',history).catch(warn)}
+ if(!run.demo){
+ view='saving';run=null
+ show('<h2>Saving results…</h2>')
+ updateList('history',null,current=>[result,...current]).then(saved=>{
+ history=saved;localStorage.removeItem('velaRun');close();results(result)
+ }).catch(()=>show('<h2>Could not save results</h2><p>Reload this tab to recover the paper and try again.</p>'))
+ return
+ }
  run=null;localStorage.removeItem('velaRun');results(result)
 }
 function rest(){
@@ -309,11 +351,14 @@ function pause(){
  if(limit&&now>=run.start+limit)return finish(run.start+limit)
  charge(now);run.pausedAt=now;save();pausedScreen()
 }
+function paperLabel(p,i){
+ return p.name.startsWith('October 2026 · ')?esc(p.name.slice('October 2026 · '.length)):'Paper '+(+i+1)
+}
 function pausedScreen(){
  view='paused';document.body.className=''
  const elapsed=run.pausedAt-run.start,p=paper()
  main.innerHTML=`<section class="pause"><article><h2>Exam paused</h2>
- <p>Paper ${run.p+1} · Question ${run.i+1} of ${p.qs.length}</p>
+ <p>${paperLabel(p,run.p)} · Question ${run.i+1} of ${p.qs.length}</p>
  <h1>${time(p.limit?p.limit-elapsed+999:elapsed)}</h1>
  <p>${p.limit?'Time remaining':'Time elapsed'} · Both timers are paused</p>
  ${btn(icon('play')+'Resume exam','resume','primary')}${btn('Back to main menu','park','link')}</article></section>`
@@ -323,7 +368,7 @@ async function park(){
  run.id ||= crypto.randomUUID()
  const next=[run,...pausedPapers.filter(s=>s.id!==run.id)]
  show('<h2>Saving session…</h2>')
- await data('pausedPapers',next)
+ await updateList('pausedPapers',pausedPapers,next)
  pausedPapers=next
  localStorage.removeItem('velaRun');run=null
  close();home();window.scrollTo(0,0)
@@ -335,13 +380,13 @@ async function restore(id){
  // Keep the saved copy until the active session is safely stored.
  localStorage.velaRun=JSON.stringify(s)
  const next=pausedPapers.filter(item=>item.id!==id)
- await data('pausedPapers',next)
+ await updateList('pausedPapers',pausedPapers,next)
  pausedPapers=next;run=s;close();resume()
 }
 async function discard(id){
  if(!confirm('Discard this paused session and its answers? Your PDFs and completed results will stay saved.'))return
  const next=pausedPapers.filter(item=>item.id!==id)
- await data('pausedPapers',next);pausedPapers=next;home()
+ await updateList('pausedPapers',pausedPapers,next);pausedPapers=next;home()
 }
 function resume(){
  const now=Date.now()
@@ -352,7 +397,7 @@ function exam(){
  if(run.pausedAt)return pausedScreen()
  view='exam';document.body.className='exam '+scheme
  const p=paper(),q=question(),last=run.i===p.qs.length-1
- main.innerHTML=`<div class="blue"><span>Test of Mathematics for University Admission${run.papers.length>1?' · Paper '+(run.p+1):''}</span>
+ main.innerHTML=`<div class="blue"><span>Test of Mathematics for University Admission${bankPaper(p)?' · '+paperLabel(p,run.p)+' · '+esc(q.id):run.papers.length>1?' · Paper '+(run.p+1):''}</span>
  <div>${icon('clock')}<span id="clock"></span><br>${icon('stack')} ${run.i+1} of ${p.qs.length}</div></div>
  <div class="toolbar">${btn('Ⅱ Pause','pause')}${btn('−','minus')}${btn('Zoom','reset')}${btn('+','plus')}${p.src?btn(full?'Trim margins':'Full page','full'):''}${btn(icon('expand'),'screen')}
  <div class="grow"></div><button data-act="flag" id="flag" aria-pressed="${!!q.flag}">${icon('flag')} <u>F</u>lag for Review</button>
@@ -421,7 +466,7 @@ function navigatorGrid(filter='All'){
 function end(){
  charge(Date.now());run.nav='submit';save()
  const n=paper().qs.filter(q=>!q.a).length
- show(`<h2>Submit paper ${run.p+1}?</h2><p>${n?n+' unanswered.':'All questions answered.'} You cannot change your answers after submission.</p>${btn('Review','nav')}${btn('Submit paper','submit','primary')}`)
+ show(`<h2>Submit ${paperLabel(paper(),run.p)}?</h2><p>${n?n+' unanswered.':'All questions answered.'} You cannot change your answers after submission.</p>${btn('Review','nav')}${btn('Submit paper','submit','primary')}`)
 }
 function score(qs){
  const marked=qs.filter(q=>q.key)
@@ -478,13 +523,13 @@ function log(mode='Answered'){
  shell('log','Question history','October 2026 question bank · Each attempt is listed by submission time.',`
  ${retryButton()}
  <article class="log"><div class="row"><div id="logTabs"></div>
- <div class="logFilters"><select id="origin" aria-label="Source"><option value="">All sources</option><option>P1</option><option>P2</option><option>A</option></select>
+ <div class="logFilters"><select id="origin" aria-label="Source"><option value="">All sources</option><option value="paperP1">Paper 1 incl. A</option><option value="paperP2">Paper 2 incl. A</option><option value="P1">P1 only</option><option value="P2">P2 only</option><option value="A">A only</option></select>
  <input id="findId" type="search" aria-label="Find question" placeholder="Find ID, e.g. P1-95"></div></div>
  <div id="logRows"></div></article>`)
  let page=0
  function render(){
  const term=$('#findId').value.trim().toUpperCase(),prefix=$('#origin').value
- const matches=rows.filter(({q})=>(!prefix||q.id.startsWith(prefix+'-'))&&q.id.includes(term))
+ const matches=rows.filter(({q})=>(!prefix||q.id.startsWith(prefix+'-')||prefix==='paper'+paperFor(q.id))&&q.id.includes(term))
  const filter=t=>matches.filter(r=>t==='Answered'?r.q.a:pending.has(r)&&r.status===t)
  $('#logTabs').innerHTML=['Answered','Mistakes','Skipped'].map(t=>`<button data-filter="${t}" aria-pressed="${t===mode}">${t} · ${filter(t).length}</button>`).join('')
  const list=filter(mode),start=page*30
@@ -508,6 +553,7 @@ function log(mode='Answered'){
  render()
 }
 function stats(){
+ review=null
  let recent=history.slice(0,12).reverse(),graded=recent.filter(r=>all(r).some(q=>q.key))
  const attempts=questionLog(history,bankPaper).map(r=>r.q).filter(q=>q.key)
  const bySection=Object.entries(sections).map(([g,title])=>{
@@ -535,7 +581,7 @@ function results(r){
  <article><div class="row"><h2>Raw score · ${score(all(r))}</h2>${btn('New session','home','primary')}</div>
  <p>${all(r).filter(q=>q.key).length} of ${all(r).length} questions have a key. Only keyed questions count towards the score.</p></article>
  ${!r.demo&&r.papers.some(bankPaper)?coveragePanel():''}
- ${r.papers.map((p,j)=>`<article><h2>Paper ${j+1} · ${score(p.qs)}</h2><p>${esc(p.name)} · ${time(p.elapsed)} elapsed</p>
+ ${r.papers.map((p,j)=>`<article><h2>${paperLabel(p,j)} · ${score(p.qs)}</h2><p>${esc(p.name)} · ${time(p.elapsed)} elapsed</p>
  ${timingSummary(p)}
  ${bankPaper(p)&&retryPool('Both',missedIds(p)).length?btn('Retry missed questions','retry '+j,'retry'):''}
  ${!r.demo?btn('Export PDF','exportPaper '+j,'primary')+btn('Delete paper','askDelete '+history.indexOf(r)+' '+j,'link'):''}<h3>Time per question</h3>${graph(p.qs.map(shown),p.qs.map((_,i)=>'Q'+(i+1)),time)}
@@ -579,7 +625,7 @@ function exportPaper(j){
  for(const control of modal.querySelectorAll('input,select'))control.disabled=true
  const active=()=>download.isConnected&&modal.open
  try{
- const {reviewPdf}=await import('./export.js?v=retry1')
+ const {reviewPdf}=await import('./export.js?v=progress2')
  const blob=await reviewPdf(await documentFor(file.id),selected,worked,(i,n)=>{
  if(!active())throw Error('Cancelled')
  info.textContent='Preparing question '+i+' of '+n+'…'
@@ -605,7 +651,7 @@ async function erase(i,j){
  const next=history.slice()
  if(j===undefined||next[i].papers.length===1)next.splice(+i,1)
  else next[i]={...next[i],papers:next[i].papers.filter((_,index)=>index!==+j)}
- await data('history',next)
+ await updateList('history',history,next)
  history=next;review=null;close();stats()
 }
 const written=new Set(JSON.parse(localStorage.velaWritten||'[]'))
