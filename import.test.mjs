@@ -19,7 +19,7 @@ test('compact keys, inline answers and bank headings still work',()=>{
  assert.equal(detect(['P1-1. Example','Worked solutions','P1-1. Worked solution Answer: C'])[0].key,'C')
 })
 
-import {prepare,available,paperFor} from './bank.js'
+import {prepare,available,paperFor,skillFor} from './bank.js'
 test('bank sections stay separate and omit unsupported entries on older imports',()=>{
  const qs=Object.entries({P1:258,P2:124,A:171}).flatMap(([g,count])=>
  Array.from({length:count},(_,i)=>({id:g+'-'+(i+1),key:'A'})))
@@ -31,11 +31,20 @@ test('bank sections stay separate and omit unsupported entries on older imports'
  assert.equal(qs[240].key,'C')
  assert.equal(qs[258].solution,822)
  assert.equal(qs[552].solution,1116)
- for(const [g,n] of Object.entries({P1:288,P2:158})){
+ for(const [g,n] of Object.entries({P1:246,P2:200})){
  const pool=available(f,g)
  assert.equal(pool.length,n)
  assert(pool.every(q=>paperFor(q.id)===g&&q.key&&!q.issue))
  }
+ assert(qs.every(q=>skillFor(q.id)&&['P1','P2'].includes(paperFor(q.id))))
+ assert.equal(qs.filter(q=>q.issue).length,107)
+ assert.equal(qs.filter(q=>q.issue&&paperFor(q.id)==='P2').length,25)
+ assert.equal(qs.filter(q=>!q.issue&&q.id.startsWith('P1-')&&paperFor(q.id)==='P2').length,43)
+ assert.equal(paperFor('P1-121'),'P2')
+ assert.equal(paperFor('P1-251'),'P2')
+ assert.equal(paperFor('P2-104'),'P1')
+ assert.equal(paperFor('P2-10'),'P1')
+ assert.equal(paperFor('A-169'),'P2')
  assert(qs[26].issue)
  assert(qs[182].issue)
 })
@@ -43,7 +52,7 @@ test('bank sections stay separate and omit unsupported entries on older imports'
 import {coverage,drawRandom} from './bank.js'
 
 test('random papers exhaust each section across multiple rounds without duplicates',()=>{
- for(const size of [288,158,20,21]){
+ for(const size of [246,200,20,21]){
  const pool=Array.from({length:size},(_,i)=>({id:'P1-'+(i+1)}))
  const history=[],seen=new Set()
  for(let n=0;n<36;n++){

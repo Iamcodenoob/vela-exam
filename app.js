@@ -1,6 +1,6 @@
 import {open,scan,detect,keys,paint} from './pdf.js?v=7940945'
 import {account,finalizeTiming,shown,breakdown} from './timing.js?v=clock1'
-import {isBank,prepare,available,sections,sources,paperFor,coverage,drawRandom,mixes,questionLog,pendingRows} from './bank.js?v=progress2'
+import {isBank,prepare,available,sections,sources,paperFor,skillFor,coverage,drawRandom,mixes,questionLog,pendingRows} from './bank.js?v=skills1'
 const $=s=>document.querySelector(s), main=$('main'), modal=$('dialog')
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const letters='ABCDEFGHI', range=n=>Array.from({length:n},(_,i)=>i)
@@ -78,8 +78,7 @@ function progress(f,qs){
 }
 function meter(f,g){
  const {seen,total,round,held,remaining}=progress(f,available(f,g))
- const extra=[...seen].filter(id=>id.startsWith('A-')).length
- const split=sections[g]?'<small>'+ (seen.size-extra)+' '+g+' IDs + '+extra+' A IDs</small>':''
+ const split=sections[g]?'<small>'+Object.keys(sources).map(prefix=>[...seen].filter(id=>id.startsWith(prefix+'-')).length+' '+prefix).join(' + ')+' IDs</small>':''
  return `<small>${seen.size} / ${total} done</small><progress max="${total}" value="${seen.size}"></progress><small>Round ${round} · ${total-seen.size} left</small>${split}${held.size?'<small>'+held.size+' in paused sessions · '+remaining+' available this round</small>':''}`
 }
 function coveragePanel(){
@@ -88,19 +87,38 @@ function coveragePanel(){
 }
 function bankPanel(f,s,i){
  const groups=dual?[i?'P2':'P1']:Object.keys(sections)
- return `<div class="bank"><div class="row"><b>October 2026 question bank</b>${btn('Notes · '+f.qs.filter(q=>q.issue).length,'notes '+f.id,'link')}</div>
+ return `<div class="bank"><div class="row"><b>October 2026 question bank</b>${btn('Categories','categories '+f.id,'link')}${btn('Notes · '+f.qs.filter(q=>q.issue).length,'notes '+f.id,'link')}</div>
  <div class="groups">${groups.map(g=>btn(sections[g]+meter(f,g),'group '+i+' '+g,s.group===g?'picked':'')).join('')}</div>
  ${dual?'':`<div class="mixes">${Object.entries(mixes).map(([g,label])=>btn(label+'<br><small>'+progress(f,available(f,g)).seen.size+' / '+available(f,g).length+' done</small>','group '+i+' '+g,s.group===g?'picked':'')).join('')}</div>`}
- <p class="mix-note">${sections[s.group]?'Paper '+s.group[1]+' includes A questions matched by topic.'+(dual?'':' Choose '+s.group+' only for printed '+s.group+' IDs.'):mixes[s.group]+' · '+meter(f,s.group)} </p>
+ <p class="mix-note">${sections[s.group]?(s.group==='P1'?'Paper 1 · Applications of mathematical knowledge.':'Paper 2 · Mathematical reasoning.')+' Questions are grouped by skill across all PDF sections.'+(dual?'':' Choose '+s.group+' only for printed '+s.group+' IDs.'):mixes[s.group]+' · '+meter(f,s.group)} </p>
  <small>Only submitted answers count. Random samples leave out paused papers and draw skipped questions last.</small>
  <div class="row">${btn('Open notebook','notebook','link')}${btn('Reset progress','resetBank','reset-button')}</div></div>`
+}
+function categories(id){
+ const f=get(id)
+ show(`<div class="row"><h2>Question categories</h2>${btn('Close','close')}</div>
+ <p>Vela groups questions by the main skill tested. The ID always matches the PDF. Paper 1 covers applications and calculations. Paper 2 covers reasoning, logic and proof.</p>
+ <div class="logFilters"><input type="search" id="categorySearch" aria-label="Find ID or skill" placeholder="Find ID or skill">
+ <select id="categoryFilter" aria-label="Show categories"><option value="">All questions</option><option value="P1">Paper 1</option><option value="P2">Paper 2</option><option value="moved">Reassigned P1 or P2 IDs</option><option value="A">Additional practice</option><option value="notes">Notebook</option></select></div>
+ <p id="categoryCount"></p><div class="scroll"><table><thead><tr><th>PDF ID</th><th>Paper</th><th>Skill</th></tr></thead><tbody id="categoryRows"></tbody></table></div>`)
+ function render(){
+ const term=$('#categorySearch').value.trim().toLowerCase(),filter=$('#categoryFilter').value
+ const rows=f.qs.filter(q=>{
+ const group=paperFor(q.id),prefix=q.id.split('-')[0]
+ if(filter==='moved'?(prefix==='A'||prefix===group):filter==='notes'?!q.issue:filter==='A'?prefix!=='A':filter&&filter!==group)return false
+ return (q.id+' '+skillFor(q.id)).toLowerCase().includes(term)
+ })
+ $('#categoryCount').textContent=rows.length+' questions · '+rows.filter(q=>!q.issue).length+' graded · '+rows.filter(q=>q.issue).length+' notebook'
+ $('#categoryRows').innerHTML=rows.map(q=>'<tr><td>'+esc(q.id)+'</td><td>'+sections[paperFor(q.id)]+(q.issue?'<br><small>Notebook</small>':'')+'</td><td>'+skillFor(q.id)+'</td></tr>').join('')
+ }
+ $('#categorySearch').oninput=render;$('#categoryFilter').onchange=render;render()
 }
 function notes(id){
  const f=get(id),excluded=f.qs.filter(q=>q.issue)
  show(`<div class="row"><h2>Bank notes</h2>${btn('Close','close')}</div><p>${f.qs.length-excluded.length} of ${f.qs.length} questions available. These ${excluded.length} entries are excluded from all sessions.</p>
  ${Object.entries(sources).map(([g,t])=>{
  const list=excluded.filter(q=>q.id.startsWith(g+'-'))
- return '<h3>'+t+' · '+list.length+' excluded</h3>'+[...new Set(list.map(q=>q.issue))].map(issue=>'<p><b>'+esc(issue)+'</b><br>'+list.filter(q=>q.issue===issue).map(q=>esc(q.id)).join(', ')+'</p>').join('')
+ return '<h3>'+g+' IDs · '+list.length+' excluded</h3>'+[...new Set(list.map(q=>q.issue))].map(issue=>'<p><b>'+esc(issue)+'</b><br>'+list.filter(q=>q.issue===issue).map(q=>esc(q.id)).join(', ')+'</p>').join('')
  }).join('')}${btn('Close','close','primary')}`)
 }
 function pool(s){
@@ -189,7 +207,7 @@ function summary(){
 }
 function shelf(){
  shell('library','Library','Papers and answer keys saved in this browser.',`<article><div class="row"><h2>My papers (${library.length})</h2><label class="primary">Import PDF<input hidden type="file" accept=".pdf" data-file="-1"></label></div>
- ${library.map(f=>isBank(f)?`<div class="entry"><b>October 2026 question bank</b><small>${Object.entries(sections).map(([g,t])=>t+' · '+available(f,g).length).join('   /   ')}</small>${btn('Use bank','use '+f.id)}${btn('Notes','notes '+f.id)}${btn('Remove','remove '+f.id)}</div>`:`<div class="entry"><b>${esc(f.name)}</b><small>${f.qs.length} questions · ${f.qs.filter(q=>q.key).length} answers</small><div>${btn('Use paper','use '+f.id)}${btn('Check pages','pages '+f.id)}${btn('Mark scheme','key '+f.id)}${btn('Remove','remove '+f.id)}</div></div>`).join('')||'<p>Import a question bank or a paper to reuse it here.</p>'}</article>`)
+ ${library.map(f=>isBank(f)?`<div class="entry"><b>October 2026 question bank</b>${btn('Categories','categories '+f.id,'link')}<small>${Object.entries(sections).map(([g,t])=>t+' · '+available(f,g).length).join('   /   ')}</small>${btn('Use bank','use '+f.id)}${btn('Notes','notes '+f.id)}${btn('Remove','remove '+f.id)}</div>`:`<div class="entry"><b>${esc(f.name)}</b><small>${f.qs.length} questions · ${f.qs.filter(q=>q.key).length} answers</small><div>${btn('Use paper','use '+f.id)}${btn('Check pages','pages '+f.id)}${btn('Mark scheme','key '+f.id)}${btn('Remove','remove '+f.id)}</div></div>`).join('')||'<p>Import a question bank or a paper to reuse it here.</p>'}</article>`)
 }
 const refresh=()=>view==='library'?shelf():home()
 async function persist(){await data('library',library);close();refresh()}
@@ -523,7 +541,7 @@ function log(mode='Answered'){
  shell('log','Question history','October 2026 question bank · Each attempt is listed by submission time.',`
  ${retryButton()}
  <article class="log"><div class="row"><div id="logTabs"></div>
- <div class="logFilters"><select id="origin" aria-label="Source"><option value="">All sources</option><option value="paperP1">Paper 1 incl. A</option><option value="paperP2">Paper 2 incl. A</option><option value="P1">P1 only</option><option value="P2">P2 only</option><option value="A">A only</option></select>
+ <div class="logFilters"><select id="origin" aria-label="Source"><option value="">All sources</option><option value="paperP1">Paper 1 by skill</option><option value="paperP2">Paper 2 by skill</option><option value="P1">P1 only</option><option value="P2">P2 only</option><option value="A">A only</option></select>
  <input id="findId" type="search" aria-label="Find question" placeholder="Find ID, e.g. P1-95"></div></div>
  <div id="logRows"></div></article>`)
  let page=0
@@ -625,7 +643,7 @@ function exportPaper(j){
  for(const control of modal.querySelectorAll('input,select'))control.disabled=true
  const active=()=>download.isConnected&&modal.open
  try{
- const {reviewPdf}=await import('./export.js?v=progress2')
+ const {reviewPdf}=await import('./export.js?v=skills1')
  const blob=await reviewPdf(await documentFor(file.id),selected,worked,(i,n)=>{
  if(!active())throw Error('Cancelled')
  info.textContent='Preparing question '+i+' of '+n+'…'
@@ -659,19 +677,19 @@ let notebookGroup='All',currentNote=localStorage.velaNote
 function notebook(){
  const f=bank()
  if(!f)return shell('notebook','Notebook','Untimed practice on paper.',`<article><h2>Import the October 2026 bank</h2><p>Open questions without a single markable answer, then reveal the source solution.</p>${btn('Open library','library','primary')}</article>`)
- const items=f.qs.filter(q=>q.issue&&(notebookGroup==='All'||q.id.startsWith(notebookGroup+'-')))
+ const items=f.qs.filter(q=>q.issue&&(notebookGroup==='All'||paperFor(q.id)===notebookGroup||q.id.startsWith(notebookGroup.slice(3)+'-')&&notebookGroup.startsWith('src')))
  const q=items.find(q=>q.id===currentNote)||items.find(q=>!written.has(q.id))||items[0]
  const index=items.indexOf(q)
  currentNote=localStorage.velaNote=q.id
  shell('notebook','Notebook','Solve on paper, then check the worked solution.',`
  <article class="notebook">
  <div class="row"><h2>${items.filter(x=>written.has(x.id)).length} / ${items.length} done</h2>
- <select aria-label="Notebook section" id="noteGroup">${options(Object.entries({All:'All notebook questions',...sources}),notebookGroup)}</select></div>
+ <select aria-label="Notebook section" id="noteGroup">${options(Object.entries({All:'All notebook questions',P1:'Paper 1 by skill',P2:'Paper 2 by skill',srcP1:'P1 only',srcP2:'P2 only',srcA:'A only'}),notebookGroup)}</select></div>
  <div class="row note-controls">
  <button data-act="note ${items[index-1]?.id}" ${index?'':'disabled'}>Previous</button>
  <select id="notePick" aria-label="Notebook question">${options(items.map(x=>[x.id,x.id+(written.has(x.id)?' ✓':'')]),q.id)}</select>
  <button data-act="note ${items[index+1]?.id}" ${index===items.length-1?'disabled':''}>Next</button></div>
- <small>${esc(q.issue)} This question is ungraded.</small>
+ <p>${sections[paperFor(q.id)]} · ${skillFor(q.id)}</p><small>${esc(q.issue)} This question is ungraded.</small>
  <div id="promptPage" class="sheet"></div>
  <div class="row">${btn(written.has(q.id)?'Mark unfinished':'Mark done','written','link')}${btn('Show solution','reveal','primary')}</div>
  <div class="sheet" hidden id="answerPage"></div></article>`)
@@ -700,7 +718,7 @@ const actions={
  confirmReset:()=>{localStorage.velaReset=Date.now();close();view==='stats'?stats():home()},
  askDelete,erase,
  home,library:shelf,stats,close,pages,key,savePages,saveKey,
- notes,theme:()=>{
+ categories,notes,theme:()=>{
  const dark=document.body.classList.toggle('dark')
  localStorage.velaTheme=dark?'dark':'light'
  $('.theme').textContent=dark?'☀ Light mode':'☾ Dark mode'
@@ -725,7 +743,7 @@ const actions={
  let p=review.papers[j],q=p.qs[i]
  if(!get(p.src)&&bankPaper(p)&&bank())p={...p,src:bank().id}
  const original=get(p.src)?.qs.find(x=>x.id===q.id)
- show('<div class="row"><h2>Question '+(+i+1)+' · '+esc(q.id)+'</h2>'+btn('Close','close')+'</div><p>Your answer <b>'+(q.a||'Unanswered')+'</b> · Correct answer <b>'+(q.key||original?.key||'Unknown')+'</b></p><div id="inspect"></div>'+(original?.solution?'<h3>Worked solution</h3><div id="solution"></div>':'')+btn('Close','close'))
+ show('<div class="row"><h2>Question '+(+i+1)+' · '+esc(q.id)+'</h2>'+btn('Close','close')+'</div>'+(bankPaper(p)&&skillFor(q.id)?'<p>'+sections[paperFor(q.id)]+' · '+skillFor(q.id)+'</p>':'')+'<p>Your answer <b>'+(q.a||'Unanswered')+'</b> · Correct answer <b>'+(q.key||original?.key||'Unknown')+'</b></p><div id="inspect"></div>'+(original?.solution?'<h3>Worked solution</h3><div id="solution"></div>':'')+btn('Close','close'))
  draw(p,q,$('#inspect'))
  if(original?.solution)draw(p,{p:original.solution,end:original.solution},$('#solution'))
  }

@@ -16,7 +16,11 @@ For local use, run `python -m http.server 8765 --bind 127.0.0.1` from this folde
 
 Import your own 1,130-page typeset PDF once. Vela recognises a saved copy on the next visit. The default is 20 random questions from Paper 1 in 75 minutes. Single sessions can also use Paper 2. Two-paper sessions use the two main sections in order.
 
-Paper 1 has 288 questions, including 39 additional application questions. Paper 2 has 158, including 36 additional reasoning questions. Additional questions retain their original A-numbers. Notes lists excluded entries by ID and reason. Question positions for custom selections refer to the filtered section. After submitting, select a question in the results table to see the correct choice and worked solution. Keep the PDF in your library to retain solution previews.
+Paper 1 has 246 graded questions (206 P1, one P2 and 39 A). Paper 2 has 200 (43 P1, 121 P2 and 36 A). Select **Categories** to search all 553 entries by ID or skill, including 82 Paper 1 and 25 Paper 2 Notebook entries.
+
+These are editorial assignments based on the [UAT-UK paper descriptions](https://esat-tmua.ac.uk/about-the-tests/tmua-test/). Direct calculations, modelling and graph problems go in Paper 1. Implications, counterexamples, proof checks and deductions go in Paper 2. For example, P1-251 tests necessity and sufficiency, while P2-104 asks for a discriminant calculation. Historical attempts keep their printed IDs, original papers and scores. The progress and performance breakdowns use the current classification.
+
+ Notes lists excluded entries by ID and reason. Question positions for custom selections refer to the filtered section. After submitting, select a question in the results table to see the correct choice and worked solution. Keep the PDF in your library to retain solution previews.
 
 Notebook lets you work through the other 107 questions on paper without a timer. Reveal the supplied solution when ready. Notebook completion is saved separately. Some source questions are incomplete or have conflicting answers, so check the warning above each question. Dark mode applies to the dashboard only. The exam has its own colour settings.
 
@@ -52,4 +56,4 @@ Use Retry mistakes & skipped on the dashboard or History to practise across all 
 
 Export PDF on each results page uses PDF-lib (license included in vendor) to generate a local file. Choose all, missed, flagged or individual questions. Each question is rendered as an image to preserve diagrams and mathematical notation. The header contains selectable answer and timing text. Worked solutions are optional for the October bank. Only share materials you have permission to share.
 
-The Paper 1 and Paper 2 counters include A questions classified by topic. P1 only and P2 only track printed IDs separately. History offers both filters. For example, an answer to an A question assigned to Paper 2 advances Paper 2 and A only, while P2 only stays unchanged. Random samples reserve questions in paused sessions and use skipped questions after unseen ones. If paused sessions block the end of a round, reduce the sample size or finish those sessions first.
+The Paper 1 and Paper 2 counters use skills across all three PDF sections. P1 only and P2 only track printed IDs separately. History offers both filters. For example, an answer to an A question assigned to Paper 2 advances Paper 2 and A only, while P2 only stays unchanged. Random samples reserve questions in paused sessions and use skipped questions after unseen ones. If paused sessions block the end of a round, reduce the sample size or finish those sessions first.
