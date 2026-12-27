@@ -1,4 +1,4 @@
-import {open,scan,detect,keys,paint} from './pdf.js?v=7940945'
+import {open,scan,detect,keys,paint} from './pdf.js?v=display1'
 import {account,finalizeTiming,shown,breakdown} from './timing.js?v=clock1'
 import {isBank,prepare,available,sections,sources,paperFor,skillFor,coverage,drawRandom,mixes,questionLog,pendingRows} from './bank.js?v=skills1'
 const $=s=>document.querySelector(s), main=$('main'), modal=$('dialog')
@@ -235,7 +235,7 @@ function pages(id){
  ${btn('Save pages','savePages '+id,'primary')}${btn('Cancel','close')}`)
  $('#preview').onchange=async()=>{
  let box=$('#previewBox');box.innerHTML=''
- try{await paint(await documentFor(id),+$('#preview').value,box,true)}catch{box.textContent='Choose a valid page.'}
+ try{await paint(await documentFor(id),+$('#preview').value,box,true,isBank(get(id)))}catch{box.textContent='Choose a valid page.'}
  };$('#preview').onchange()
 }
 async function savePages(id){
@@ -438,7 +438,7 @@ async function draw(p,q,box){
  const doc=await documentFor(p.src)
  const content=document.createElement('div')
  let marks
- for(let n=q.p;n<=q.end;n++)marks=await paint(doc,n,content,full)
+ for(let n=q.p;n<=q.end;n++)marks=await paint(doc,n,content,full,isBank(get(p.src)))
  box.replaceChildren(content)
  if(marks&&(!q.options||marks.length===q.options)&&q.p===q.end&&box.id==='page'&&box.isConnected){
  content.className='annotated'
@@ -643,8 +643,8 @@ function exportPaper(j){
  for(const control of modal.querySelectorAll('input,select'))control.disabled=true
  const active=()=>download.isConnected&&modal.open
  try{
- const {reviewPdf}=await import('./export.js?v=skills1')
- const blob=await reviewPdf(await documentFor(file.id),selected,worked,(i,n)=>{
+ const {reviewPdf}=await import('./export.js?v=display1')
+ const blob=await reviewPdf(await documentFor(file.id),selected,worked,isBank(file),(i,n)=>{
  if(!active())throw Error('Cancelled')
  info.textContent='Preparing question '+i+' of '+n+'…'
  })

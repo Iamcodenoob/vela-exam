@@ -70,12 +70,13 @@ export function detect(rows){
  }
  return list
 }
-export async function paint(doc,n,box,full=false){
+export async function paint(doc,n,box,full=false,octoberBank=false){
  const page=await doc.getPage(n),view=page.getViewport({scale:2.5})
  const c=document.createElement('canvas')
  c.width=Math.ceil(view.width);c.height=Math.ceil(view.height)
  const ctx=c.getContext('2d',{willReadFrequently:true})
  await page.render({canvasContext:ctx,viewport:view}).promise
+ if(octoberBank&&doc.numPages===1130)repairBankPage(ctx,n,view.scale)
  // Trim surrounding whitespace and isolated page numbers while keeping vector diagrams.
  let left=0,top=0
  if(!full){
@@ -102,3 +103,56 @@ export async function paint(doc,n,box,full=false){
 }
 
 
+
+// Local rendering corrections for the 1,130-page October edition only.
+// Coordinates are in PDF points from the top left. Never modify the source file.
+function repairBankPage(ctx,n,scale){
+ const debris={46:[270,213,12,9],238:[434,173,13,8],242:[380,158,15,11]}
+ if(!debris[n]&&![13,96,547].includes(n))return
+ ctx.save()
+ ctx.setTransform(scale,0,0,scale,0,0)
+ const clear=(...rect)=>{ctx.fillStyle='#fff';ctx.fillRect(...rect);ctx.fillStyle='#111'}
+ if(debris[n])clear(...debris[n])
+ if(n===13){
+ // Restore the lower four plots under the original E-H labels.
+ clear(108,216,370,62)
+ for(let i=0;i<4;i++){
+ const x=158+90*i,y=264
+ ctx.beginPath()
+ ctx.moveTo(x-41,y);ctx.lineTo(x+42,y)
+ ctx.moveTo(x,y+6);ctx.lineTo(x,y-46)
+ ctx.strokeStyle='#999';ctx.lineWidth=.45;ctx.stroke()
+ ctx.strokeStyle='#111';ctx.lineWidth=.85
+ for(const dir of i%2?[-1,1]:[1]){
+ ctx.beginPath()
+ for(let t=2.5;t<=40;t+=.1){
+ const height=i<2?Math.max(100/t,t):100/t+.54*t-4.7
+ ctx.lineTo(x+dir*t,y-height)
+ }
+ ctx.stroke()
+ }
+ }
+ }
+ if(n===96){
+ clear(65,100,465,90)
+ ctx.font='11px Georgia, serif'
+ const lines=['Let f(x) = ax² + bx + c. Stretch its graph vertically by a factor of 2 to obtain g(x).',
+ 'Translate the original graph 6 units to the right to obtain h(x).',
+ 'Given h(x) + g(x) = 30x² + 30x + 30, find a + b + c.']
+ lines.forEach((line,i)=>ctx.fillText(line,74,117+20*i,440))
+ }
+ if(n===547){
+ // The scan stops at IV. Continue the displayed attempt, retaining all seven options.
+ const canvas=ctx.canvas
+ const start=Math.round(216*scale),height=Math.round(126*scale)
+ ctx.drawImage(canvas,0,start,canvas.width,height,0,286,canvas.width/scale,height/scale)
+ clear(65,193,460,93)
+ ctx.font='10.5px Georgia, serif'
+ ctx.fillText('V.   sin(2x) = 0  or  tan x = 0.',82,206)
+ ctx.fillText('VI.  x = 0, π/2, π, 3π/2 or 2π.',82,224)
+ ctx.fillText('Identify the first incorrect step.',70,250)
+ ctx.font='italic 9px Georgia, serif'
+ ctx.fillText('Lines V and VI are adapted because the original scan is incomplete.',70,268)
+ }
+ ctx.restore()
+}

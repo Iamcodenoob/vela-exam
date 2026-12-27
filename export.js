@@ -1,9 +1,9 @@
 import {PDFDocument,StandardFonts,rgb} from './vendor/pdf-lib.esm.min.js'
-import {paint} from './pdf.js?v=7940945'
+import {paint} from './pdf.js?v=display1'
 
 // Render only visible page content. Some bank pages have unrelated questions
 // outside the clipping region of the underlying PDF text layer.
-export async function reviewPdf(doc,entries,includeSolutions,progress){
+export async function reviewPdf(doc,entries,includeSolutions,octoberBank,progress){
  const out=await PDFDocument.create()
  out.setTitle('Vela question review')
  const regular=await out.embedFont(StandardFonts.Helvetica)
@@ -12,7 +12,7 @@ export async function reviewPdf(doc,entries,includeSolutions,progress){
  async function pageFor(entry,n,solution=false){
  const {q,number,time}=entry
  const holder=document.createElement('div')
- await paint(doc,n,holder)
+ await paint(doc,n,holder,false,octoberBank)
  const canvas=holder.firstChild
  const jpg=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.96))
  canvas.width=canvas.height=0
